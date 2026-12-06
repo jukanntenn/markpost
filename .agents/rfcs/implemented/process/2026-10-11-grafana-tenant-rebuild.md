@@ -12,6 +12,8 @@ The Grafana platform on the observability NAS — the store-and-query half of [t
 
 markpost's tenant assets live in this repo under `devops/ansible/files/grafana/` and are pushed by the standalone playbook [`devops/ansible/grafana-tenant.yml`](../../../../devops/ansible/grafana-tenant.yml), which targets hs1 directly — the observability platform is a different machine than the deploy targets, so the tenant sync is its own playbook and `deploy.yml` stays scoped to the app hosts; the platform (compose, datasources, root policies, the Grafana data volume) stays owned by the devops repo. The runbook's [alert-ownership section](../../../../docs/monitoring.md) carries the current state.
 
+[The Grafana tenant contract](../../proposed/process/2026-12-06-grafana-tenant-contract.md) supersedes this record once it lands. The set described below never reached the instance: loaded beside the platform's files, it stops Grafana from starting.
+
 ### The tenant onboarding contract as markpost implements it
 
 A four-file provisioning set under `devops/ansible/files/grafana/provisioning/`:

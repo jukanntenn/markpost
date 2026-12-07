@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/proposed/process/2026-12-06-grafana-tenant-contract.md
+2026-12-06-grafana-tenant-contract.md: ce2efa9275495ac3a43adeb76b02708e79b0457d
+2026-12-06-grafana-tenant-contract.zh.md: ed45f9e58a55c6a70f15b274789b029661dff2ec

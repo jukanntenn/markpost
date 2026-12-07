@@ -12,6 +12,8 @@ Status: implemented
 
 markpost 的租户资产位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`devops/ansible/grafana-tenant.yml`](../../../../devops/ansible/grafana-tenant.yml) 推送，该 playbook 直连 hs1——观测平台与部署目标不同机，租户同步因此自成一份 playbook，`deploy.yml` 只管应用主机；平台（compose、数据源、根策略、Grafana 数据卷）仍归 devops 仓库所有。runbook 的[告警归属一节](../../../../docs/monitoring.zh.md)承载当前状态。
 
+[Grafana 租户契约](../../proposed/process/2026-12-06-grafana-tenant-contract.zh.md)落地后取代本记录。下文描述的文件集从未到达实例：与平台文件一起加载时，它会让 Grafana 无法启动。
+
 ### markpost 落地的租户入驻契约
 
 `devops/ansible/files/grafana/provisioning/` 下的四文件集：

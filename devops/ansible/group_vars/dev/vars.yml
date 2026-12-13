@@ -23,9 +23,9 @@ public_url: "http://192.168.5.200:8089"
 # TLS profile for the rendered Caddyfile: http = plain HTTP, auto_https off.
 tls_profile: http
 
-# Template source for the Caddyfile (dev/staging are static files, production is
-# a .j2 that needs cloudflare_cidrs interpolation).
-caddyfile_template: Caddyfile.dev
+# Template source for the Caddyfile: dev and staging share the plain-HTTP
+# wrapper; production's interpolates caddy_port.
+caddyfile_template: Caddyfile.plain
 
 debug: true
 

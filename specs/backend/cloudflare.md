@@ -262,28 +262,20 @@ Aggregated from `plans/index.json` (cache segment) and the cache docs:
 
 The Caddyfile differs by mode because TLS handling differs:
 
-**Homelab** — `docker/Caddyfile` (current repo baseline), TLS-less `:2053`, no `trusted_proxies`. Plaintext HTTP over LAN; no reverse-proxy chain so `ClientIP()` works directly.
+**Homelab** — the image-default `docker/Caddyfile`: global `auto_https off`, plain HTTP on `:2053`, `import markpost_site backend markpost_static` from the baked core (`docker/caddy/core`); no `trusted_proxies`. Plaintext HTTP over LAN; no reverse-proxy chain so `ClientIP()` works directly.
 
-**Self-hosted (with domain)** — a per-domain site block enables Caddy's automatic HTTPS (Let's Encrypt) and the HTTP→HTTPS redirect. Not yet templated in the repo; target shape:
+**Self-hosted (with domain)** — a per-domain wrapper importing the baked core adds the domain site block, which enables Caddy's automatic HTTPS (Let's Encrypt) and the HTTP→HTTPS redirect. Not yet templated in the repo; target shape:
 
 ```caddyfile
+# Wrapper (per domain): the site block imports the baked core's site snippet.
 markpost.example.com {
-    encode zstd gzip
+    import markpost_site backend markpost_static
     # Caddy automatically provisions a Let's Encrypt cert and redirects HTTP→HTTPS.
-
-    handle /api/v1/* { reverse_proxy 127.0.0.1:7330 }
-    handle /static/* { reverse_proxy 127.0.0.1:7330 }
-    handle /swagger/* { reverse_proxy 127.0.0.1:7330 }
-    handle /mpk-*    { reverse_proxy 127.0.0.1:7330 }
-    handle /p-*      { reverse_proxy 127.0.0.1:7330 }
-    handle           { reverse_proxy 127.0.0.1:3000 }
-
-    log { output stderr format console }
 }
 ```
 
 Because Caddy only serves `Host: markpost.example.com`, a direct `http://<IP>:<port>` request does not match and is not routed to the app — this is how "IP:port not accessible" is enforced. The compose `ports` should expose 80 and 443 for ACME. This mode does not use Cloudflare, so `[cloudflare]` config is absent and the purger is a no-op.
 
-**SaaS** — two Caddies. The host Caddy gateway binds 443 with the Origin CA certificate (`markpost.caddy.j2` → `/etc/caddy/conf.d/markpost.caddy`, a domain site block shared with the VPS's other services) and proxies to `127.0.0.1:8080`. The container Caddy (`devops/ansible/templates/Caddyfile.production.j2`) serves plain HTTP on `:2053`, published loopback-only, each `reverse_proxy` carrying `trusted_proxies private_ranges` plus the `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` rewrite (see _Client IP detection_). It serves the static export with immutable `Cache-Control` on `/_next/static/*`, a 5-minute `max-age` on exported HTML, and the branded 404 page.
+**SaaS** — two Caddies. The host Caddy gateway binds 443 with the Origin CA certificate (`markpost.caddy.j2` → `/etc/caddy/conf.d/markpost.caddy`, a domain site block shared with the VPS's other services) and proxies to `127.0.0.1:8080`. The container Caddy (the wrapper `devops/ansible/templates/Caddyfile.production.j2`: `auto_https off`, `import core`, `import markpost_site backend_xff markpost_static_cdn`) serves plain HTTP on `:2053`, published loopback-only — the `backend_xff` core snippet carries `trusted_proxies private_ranges` plus the `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` rewrite (see _Client IP detection_), and the site serves the static export with immutable `Cache-Control` on `/_next/static/*`, a 5-minute `max-age` on static HTML pages, and the branded 404 page.
 
 In all three modes the Go binary and config schema are identical — only the Caddyfile, DNS, and the optional `[cloudflare]` section differ.

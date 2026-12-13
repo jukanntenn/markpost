@@ -57,11 +57,11 @@ Caddy 直接服务 Next.js 静态导出（`/app/frontend`），并把 `/api/v1/*
 
 ## TLS 策略
 
-| 环境             | TLS profile | 机制                                                 |
-| ---------------- | ----------- | ---------------------------------------------------- |
-| e2e / acceptance | `internal`  | Caddy `tls internal`（自签 CA，烘焙进镜像）          |
-| dev / staging    | `http`      | `auto_https off`，纯 HTTP                            |
-| production       | `origin`    | Cloudflare Origin CA 证书（`/app/certs/origin.pem`） |
+| 环境             | TLS profile | 机制                                                                                                  |
+| ---------------- | ----------- | ----------------------------------------------------------------------------------------------------- |
+| e2e / acceptance | `internal`  | Caddy `tls internal`（内部 CA，首次启动时生成）                                                       |
+| dev / staging    | `http`      | `auto_https off`，纯 HTTP                                                                             |
+| production       | `http`      | 容器明文 HTTP，仅回环发布（`127.0.0.1:8080:2053`）；TLS 终结于宿主 Caddy 网关（Cloudflare Origin CA） |
 
 ---
 
@@ -69,20 +69,20 @@ Caddy 直接服务 Next.js 静态导出（`/app/frontend`），并把 `/api/v1/*
 
 ## 1. 本地验收
 
-验收 compose（`docker/docker-compose.yml`）镜像生产拓扑（Caddy + Go + Postgres 经 Unix socket），但从本地源码构建，并使用 Caddy 内部 CA 做自签 TLS。它**不持久化任何数据** —— 与 e2e 套件一样，应用数据目录与 Postgres 数据全部活在临时容器里。
+验收 compose（`docker/docker-compose.local.yml`）镜像生产拓扑（Caddy + Go + Postgres 经 Unix socket），但从本地源码构建，并使用 Caddy 内部 CA 做自签 TLS。它**不持久化任何数据** —— 与 e2e 套件一样，应用数据目录与 Postgres 数据全部活在临时容器里。
 
 ```bash
 # From the repo root:
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.local.yml up -d --build
 
 # Verify (self-signed cert, so -k):
 curl -k https://localhost:2053/api/v1/health
 
 # Tear down (no named data volumes to worry about):
-docker compose -f docker/docker-compose.yml down
+docker compose -f docker/docker-compose.local.yml down -v
 ```
 
-配置读取自 `.local/config.acceptance.toml`（gitignored，按开发者各持）。
+配置读取自 `docker/config.local.toml`（gitignored，按开发者各持）。
 
 <a id="2-dev-fn-192-168-5-200"></a>
 
@@ -267,11 +267,11 @@ devops/ansible/
   host_vars/
     fn.yml / oect.yml / ttyo.yml
   templates/
-    docker-compose.yml.j2      # single, conditional certs mount + host port
+    docker-compose.yml.j2      # single, conditional archival tier + host port
     config.toml.j2             # single, full section set
-    Caddyfile.dev              # static HTTP Caddyfile (dev)
-    Caddyfile.staging          # static HTTP Caddyfile (staging)
-    Caddyfile.production.j2    # Origin CA + cloudflare_cidrs (production)
+    Caddyfile.plain            # wrapper importing the baked core, plain HTTP (dev + staging)
+    Caddyfile.production.j2    # wrapper importing the baked core; XFF-aware backend + CDN cache variant (production)
+    markpost.caddy.j2          # host Caddy gateway site block (production)
 ```
 
 <a id="commands"></a>
@@ -288,15 +288,15 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 ### 环境变量矩阵
 
-| 变量               | dev                                          | staging                         | production                     |
-| ------------------ | -------------------------------------------- | ------------------------------- | ------------------------------ |
-| `image`            | `192.168.5.50:5000/markpost:main`            | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>` |
-| `expected_version` | 部署检出区的 `scripts/build_version.py` 输出 | `<pinned git tag>`              | `<pinned git tag>`             |
-| `host_port`        | `8089`                                       | `8089`                          | `2053`                         |
-| `tls_profile`      | `http`                                       | `http`（隧道终结 HTTPS）        | `origin`（CF Full strict）     |
-| `public_url`       | `http://192.168.5.200:8089`                  | `https://markpost.bytehome.fun` | `https://markpost.cc`          |
-| `debug`            | `true`                                       | `false`                         | `false`                        |
-| `cloudflare_cidrs` | _（未设）_                                   | _（未设）_                      | CF CIDR 列表                   |
+| 变量               | dev                                          | staging                         | production                        |
+| ------------------ | -------------------------------------------- | ------------------------------- | --------------------------------- |
+| `image`            | `192.168.5.50:5000/markpost:main`            | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>`    |
+| `expected_version` | 部署检出区的 `scripts/build_version.py` 输出 | `<pinned git tag>`              | `<pinned git tag>`                |
+| `host_port`        | `8089`                                       | `8089`                          | `8080`                            |
+| `tls_profile`      | `http`                                       | `http`（隧道终结 HTTPS）        | `http`（宿主 Caddy 网关终结 TLS） |
+| `public_url`       | `http://192.168.5.200:8089`                  | `https://markpost.bytehome.fun` | `https://markpost.cc`             |
+| `debug`            | `true`                                       | `false`                         | `false`                           |
+| `cloudflare_cidrs` | _（未设）_                                   | _（未设）_                      | CF CIDR 列表                      |
 
 staging 与 production 钉住同一版本（各自 group_vars 的 `markpost_version`）：staging 是晋级闸门，在那里验证过的产物必须与生产运行的逐字节相同。
 

@@ -129,16 +129,20 @@ pass_filenames = true
 groups = ["fmt"]
 stages = ["pre-commit"]
 
-# caddy fmt for Caddyfile (skipped gracefully if not installed; .j2 templates
-# are intentionally NOT formatted — djlint collapses Ansible {% %} block tags
-# and breaks trim_blocks rendering. See devops/ansible note in README.)
+# caddy fmt for Caddyfile, run from the official caddy image tagged with
+# CADDY_VERSION from docker/Dockerfile — no machine installs a caddy binary,
+# and the binary that formats is the one the image ships. The fixer rewrites in
+# place and fails the run when it changed a file. .j2 templates are
+# intentionally NOT formatted — a formatter reflows Jinja tags into output the
+# renderer produces wrong (djlint collapses Ansible {% %} block tags and breaks
+# trim_blocks rendering; see devops/ansible note in README).
 [[repos.hooks]]
 id = "caddy-fmt"
-name = "caddy fmt (Caddyfile)"
+name = "caddy fmt (Caddyfile, pinned image)"
 language = "system"
-entry = "command -v caddy >/dev/null || { echo 'caddy not installed, skipping'; exit 0; }; for f in \"$@\"; do caddy fmt --overwrite \"$f\"; done"
-shell = "bash"
-files = "(^|/)Caddyfile(\\.(dev|staging|local|production))?$"
+entry = "python3 scripts/check_caddyfiles.py fmt"
+files = "(^|/)Caddyfile[^/]*$|^docker/caddy/"
+exclude = "\\.j2$"
 pass_filenames = true
 groups = ["fmt"]
 stages = ["pre-commit"]
@@ -156,6 +160,53 @@ language = "system"
 entry = "docker compose version >/dev/null 2>&1 || { echo 'docker compose unavailable, skipping'; exit 0; }; docker compose -f devops/docker-compose.yml config --quiet && docker compose -f docker/docker-compose.yml config --quiet && docker compose -f docker/docker-compose.local.yml config --quiet"
 shell = "bash"
 files = "^(devops|docker)/docker-compose[^/]*\\.yml$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+# Caddyfile gates: every Caddyfile is a wrapper over docker/caddy/core (baked
+# into the image), and these hold that shape — validity, purity (no routing
+# outside the core) and the equivalence of docker/Caddyfile with
+# Caddyfile.plain, which describe the same site. caddy again runs from the
+# pinned image. Where docker is absent a gate skips with a notice; under CI
+# the same absence fails the run, so a missing tool can never disarm CI. The
+# gates that render the .j2 wrapper start through scripts/with_render_libs.py:
+# they use the interpreter's own jinja2 and PyYAML when it has them, and run
+# through `uvx --with` otherwise, so a runner needs nothing from its system
+# Python and no gate skips for want of a library. The unit suite covers the
+# verdict logic that needs no caddy.
+[[repos.hooks]]
+id = "caddy-validate"
+name = "caddy validate (Caddyfile wrappers, pinned image)"
+language = "system"
+entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py validate"
+files = "(^|/)Caddyfile[^/]*$|^devops/ansible/templates/markpost\\.caddy\\.j2$|^docker/(caddy/|Dockerfile$)|^scripts/(check_caddyfiles|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "caddy-purity"
+name = "Caddyfile wrapper purity"
+language = "system"
+entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py purity"
+files = "^docker/|^devops/|^scripts/|^e2e/"
+pass_filenames = false
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "caddy-equivalence"
+name = "caddy adapt equivalence (docker/Caddyfile == Caddyfile.plain)"
+language = "system"
+entry = "python3 scripts/check_caddyfiles.py equivalence"
+files = "^docker/(Caddyfile|caddy/|Dockerfile)$|^devops/ansible/templates/Caddyfile\\.plain$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+[[repos.hooks]]
+id = "caddyfiles-tests"
+name = "Caddyfile gates unit tests"
+language = "system"
+entry = "python3 scripts/check_caddyfiles_test.py"
+files = "^scripts/(check_caddyfiles|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
 

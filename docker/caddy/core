@@ -1,0 +1,107 @@
+# markpost routing core: every routing definition the environments share
+# lives in this file. The image bakes it at /etc/caddy/core (docker/Dockerfile)
+# and each environment's Caddyfile is a wrapper that imports it. `import`
+# resolves relative to the importing file, so a wrapper mounted over
+# /etc/caddy/Caddyfile picks up the baked copy. Only container-internal
+# addresses belong here: global options, the site address and TLS differ per
+# environment and stay in the wrapper.
+
+(backend) {
+	reverse_proxy 127.0.0.1:7330
+}
+
+# Behind the host gateway: the published port binds 127.0.0.1, so the host
+# gateway is the only possible peer. trusted_proxies: private ranges cover the
+# gateway's NAT'd bridge address as seen from the container. The default XFF
+# append is superseded by the header_up rewrite: CF-Connecting-IP passes
+# through the gateway untouched (not a hop-by-hop header), so the XFF reaching
+# Go is always the single Cloudflare-asserted client IP.
+(backend_xff) {
+	reverse_proxy 127.0.0.1:7330 {
+		trusted_proxies private_ranges
+		header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}
+	}
+}
+
+# Body of the catch-all static handler, shared by both static variants.
+(markpost_static_files) {
+	root * /app/frontend
+
+	@immutable path /_next/static/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+
+	@noExt {
+		not file
+		path_regexp ^/([^.]+)$
+	}
+	rewrite @noExt /{http.regexp.1}.html
+	file_server
+}
+
+(markpost_static) {
+	handle {
+		import markpost_static_files
+	}
+}
+
+# Behind the Cloudflare CDN: the same, plus an origin cache window for static
+# HTML pages (/, /login, /dashboard, ...) so the edge can absorb repeat
+# navigations. Without a Cache-Control the export's HTML is uncached by
+# default and every page view re-originate; 5 minutes bounds brand-shell
+# staleness.
+(markpost_static_cdn) {
+	handle {
+		import markpost_static_files
+
+		@pageHtml not path /_next/static/*
+		header @pageHtml Cache-Control "public, max-age=300"
+	}
+}
+
+# The markpost site. {args[0]} names the backend snippet (backend or
+# backend_xff), {args[1]} the static one (markpost_static or
+# markpost_static_cdn).
+(markpost_site) {
+	header {
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	encode zstd gzip
+
+	handle /api/v1/* {
+		import {args[0]}
+	}
+
+	handle /static/* {
+		import {args[0]}
+	}
+
+	handle /swagger/* {
+		import {args[0]}
+	}
+
+	handle /mpk-* {
+		import {args[0]}
+	}
+
+	handle /p-* {
+		import {args[0]}
+	}
+
+	import {args[1]}
+
+	# Serve the branded 404.html (built by the static export) instead of
+	# Caddy's blank default when no static file or rewritten .html matches.
+	# handle_errors keeps the 404 status code; the rewrite only swaps the body.
+	handle_errors 404 {
+		root * /app/frontend
+		rewrite * /404.html
+		file_server
+	}
+
+	log {
+		output stderr
+		format console
+	}
+}

@@ -32,9 +32,10 @@ markpost/
 ├── docker/                          # Production image building
 │   ├── build.py                     # Build script (environment check + buildx invocation)
 │   ├── Dockerfile                   # Single multi-stage production image (backend + frontend + s6 runtime)
-│   ├── Caddyfile / Caddyfile.local  # Caddy configs baked into / referenced by the image
-│   ├── docker-compose.yml           # Acceptance compose (production topology, local source)
-│   ├── docker-compose.local.yml     # Local run compose
+│   ├── caddy/core                   # Routing core baked at /etc/caddy/core; the Caddyfiles are wrappers importing it
+│   ├── Caddyfile / Caddyfile.local  # Caddy wrappers importing the baked core
+│   ├── docker-compose.yml           # Docker Compose quick start (user-facing)
+│   ├── docker-compose.local.yml     # Acceptance compose (production topology, local source)
 │   └── s6/                          # s6-overlay service definitions (Caddy + Go backend)
 ├── devops/                          # Development environment
 │   ├── dev.py                       # Dev environment manager (all services in Docker)

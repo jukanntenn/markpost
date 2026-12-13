@@ -49,30 +49,30 @@ In production, visitors connect to Cloudflare on the standard HTTPS port 443 (`h
 
 ## TLS strategy
 
-| Environment      | TLS profile | Mechanism                                               |
-| ---------------- | ----------- | ------------------------------------------------------- |
-| e2e / acceptance | `internal`  | Caddy `tls internal` (self-signed CA, baked into image) |
-| dev / staging    | `http`      | `auto_https off`, plain HTTP                            |
-| production       | `origin`    | Cloudflare Origin CA cert (`/app/certs/origin.pem`)     |
+| Environment      | TLS profile | Mechanism                                                                                                                              |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| e2e / acceptance | `internal`  | Caddy `tls internal` (internal CA, generated at first start)                                                                           |
+| dev / staging    | `http`      | `auto_https off`, plain HTTP                                                                                                           |
+| production       | `http`      | Container plain HTTP, published loopback-only (`127.0.0.1:8080:2053`); TLS terminates on the host Caddy gateway (Cloudflare Origin CA) |
 
 ---
 
 ## 1. Local acceptance verification
 
-The acceptance compose (`docker/docker-compose.yml`) mirrors the production topology (Caddy + Go + Postgres over Unix socket) but builds from local source and uses Caddy's internal CA for self-signed TLS. It stores **no persistent data** — like the e2e suite, the app data dir and Postgres data live entirely in the ephemeral containers.
+The acceptance compose (`docker/docker-compose.local.yml`) mirrors the production topology (Caddy + Go + Postgres over Unix socket) but builds from local source and uses Caddy's internal CA for self-signed TLS. It stores **no persistent data** — like the e2e suite, the app data dir and Postgres data live entirely in the ephemeral containers.
 
 ```bash
 # From the repo root:
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.local.yml up -d --build
 
 # Verify (self-signed cert, so -k):
 curl -k https://localhost:2053/api/v1/health
 
 # Tear down (no named data volumes to worry about):
-docker compose -f docker/docker-compose.yml down
+docker compose -f docker/docker-compose.local.yml down -v
 ```
 
-The config is read from `.local/config.acceptance.toml` (gitignored, per-developer).
+The config is read from `docker/config.local.toml` (gitignored, per-developer).
 
 ## 2. Dev (fn @ 192.168.5.200)
 
@@ -231,11 +231,11 @@ devops/ansible/
   host_vars/
     fn.yml / oect.yml / ttyo.yml
   templates/
-    docker-compose.yml.j2      # single, conditional certs mount + host port
+    docker-compose.yml.j2      # single, conditional archival tier + host port
     config.toml.j2             # single, full section set
-    Caddyfile.dev              # static HTTP Caddyfile (dev)
-    Caddyfile.staging          # static HTTP Caddyfile (staging)
-    Caddyfile.production.j2    # Origin CA + cloudflare_cidrs (production)
+    Caddyfile.plain            # wrapper importing the baked core, plain HTTP (dev + staging)
+    Caddyfile.production.j2    # wrapper importing the baked core; XFF-aware backend + CDN cache variant (production)
+    markpost.caddy.j2          # host Caddy gateway site block (production)
 ```
 
 ### Commands
@@ -248,15 +248,15 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 ### Environment variable matrix
 
-| Variable           | dev                                                  | staging                          | production                     |
-| ------------------ | ---------------------------------------------------- | -------------------------------- | ------------------------------ |
-| `image`            | `192.168.5.50:5000/markpost:main`                    | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>` |
-| `expected_version` | `scripts/build_version.py` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`             |
-| `host_port`        | `8089`                                               | `8089`                           | `2053`                         |
-| `tls_profile`      | `http`                                               | `http` (tunnel terminates HTTPS) | `origin` (CF Full strict)      |
-| `public_url`       | `http://192.168.5.200:8089`                          | `https://markpost.bytehome.fun`  | `https://markpost.cc`          |
-| `debug`            | `true`                                               | `false`                          | `false`                        |
-| `cloudflare_cidrs` | _(unset)_                                            | _(unset)_                        | CF CIDR list                   |
+| Variable           | dev                                                  | staging                          | production                                 |
+| ------------------ | ---------------------------------------------------- | -------------------------------- | ------------------------------------------ |
+| `image`            | `192.168.5.50:5000/markpost:main`                    | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>`             |
+| `expected_version` | `scripts/build_version.py` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`                         |
+| `host_port`        | `8089`                                               | `8089`                           | `8080`                                     |
+| `tls_profile`      | `http`                                               | `http` (tunnel terminates HTTPS) | `http` (host Caddy gateway terminates TLS) |
+| `public_url`       | `http://192.168.5.200:8089`                          | `https://markpost.bytehome.fun`  | `https://markpost.cc`                      |
+| `debug`            | `true`                                               | `false`                          | `false`                                    |
+| `cloudflare_cidrs` | _(unset)_                                            | _(unset)_                        | CF CIDR list                               |
 
 staging and production pin the same version (`markpost_version` in their group_vars): staging is the promotion gate, so the artifact validated there must be byte-identical to what production runs.
 

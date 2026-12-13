@@ -8,7 +8,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "markpost.delivery.pending — the queue depth; the backlog alerts key on this gauge.",
       "fieldConfig": {
@@ -34,7 +34,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "markpost.delivery.pending{deployment.environment.name=~\"$env\"}",
@@ -49,7 +49,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "fieldConfig": {
         "defaults": {
@@ -76,7 +76,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "sum by (deployment.environment.name) (rate(markpost.delivery.dispatched_total{deployment.environment.name=~\"$env\"}[5m]))",
@@ -91,7 +91,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "fieldConfig": {
         "defaults": {
@@ -118,7 +118,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "sum by (deployment.environment.name, error_category) (rate(markpost.delivery.failed_total{deployment.environment.name=~\"$env\"}[5m]))",
@@ -133,7 +133,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "markpost.delivery.duration — enqueue to dispatch per attempt, retries included; the bucket ladder tops above the 40-minute expiry wall.",
       "fieldConfig": {
@@ -161,7 +161,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
@@ -172,7 +172,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.95, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
@@ -183,7 +183,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "histogram_quantile(0.99, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
@@ -205,9 +205,9 @@
         "current": {},
         "datasource": {
           "type": "prometheus",
-          "uid": "victoriametrics"
+          "uid": "victoria-metrics"
         },
-        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
+        "definition": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -215,7 +215,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(go.goroutine.count, deployment.environment.name)",
+          "query": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

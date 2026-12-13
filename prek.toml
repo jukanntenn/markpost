@@ -89,6 +89,19 @@ entry = "python3 scripts/build_version_test.py"
 files = "^scripts/build_version"
 pass_filenames = false
 
+# Same pattern for markpost's Grafana files: the static check of
+# scripts/check_grafana_files.py, against the repo's own tree and against one
+# defect at a time. (The smoke — a throwaway Grafana of the platform's image —
+# stays with devops/ansible/grafana-tenant.yml, which runs it on hs1.)
+[[repos.hooks]]
+id = "grafana-files-tests"
+name = "Grafana files unit tests"
+language = "system"
+entry = "python3 -c 'import yaml' 2>/dev/null || { echo 'PyYAML not installed, skipping'; exit 0; }; python3 scripts/check_grafana_files_test.py"
+shell = "bash"
+files = "^scripts/check_grafana_files|^devops/ansible/files/grafana/"
+pass_filenames = false
+
 # ---- fmt group: root-level formatters (non-frontend, non-agent-dir) ----
 # prettier resolves through frontend's pinned install (CI installs pnpm and
 # frontend deps but no toolchain-level prettier; a bare `prettier` entry

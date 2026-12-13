@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/proposed/simplification/2026-12-13-native-single-platform-docker-build.md
-2026-12-13-native-single-platform-docker-build.md: e0bb9f6aa446853b84db29de97a89cd3e45e5d6c
-2026-12-13-native-single-platform-docker-build.zh.md: 19d057c48fee6640eda498f236e52ea4df7fcd46
+2026-12-13-native-single-platform-docker-build.md: f1fa84871623f54d11f678eb9b2f3770d9b2ea7a
+2026-12-13-native-single-platform-docker-build.zh.md: 70ce4d7e3fda95e326d0906578706c76bab0e73e

@@ -17,8 +17,9 @@ Environment requirements (not auto-resolved):
   - Docker buildx plugin available
   - Active buildx builder supporting target platforms
   - QEMU binfmt registered for foreign architectures (cross-platform builds)
-  - Git repository with at least one commit (version-string resolution via
-    scripts/build_version.py; a repository without commits bakes "dev")
+  - Git repository with at least one commit and a clean working tree (the
+    version string is the `git describe --tags --always` output, verbatim;
+    a non-repository or zero-commit checkout fails, a dirty tree refuses)
 
 Exit codes:
   0 - Success
@@ -312,24 +313,48 @@ def main():
     dockerfile_path = os.path.join(project_root, DOCKERFILE)
     context_path = os.path.join(project_root, BUILD_CONTEXT)
 
-    # Resolve the version string baked into the Go binary via the shared
-    # computation (scripts/build_version.py — the deploy playbook's dev check
-    # calls the same script, so both sides must agree byte-for-byte). "dev"
-    # for a repository without commits stays the script's own fallback; any
-    # other failure stops the build rather than baking an ambiguous string.
-    version_script = os.path.join(project_root, "scripts", "build_version.py")
+    # The version string is git's own output, verbatim: `git describe
+    # --tags --always` at the repository root — the same command the dev
+    # deploy runs on the deploying checkout, with the command spelling the
+    # whole shared contract (specs/docker/build-specification.md). No
+    # fallback string: a directory that is not a repository, or a repository
+    # with no commits, fails with describe's own error. This runs before the
+    # clean-tree check so that failure is not masked by a dirty listing.
     version_result = subprocess.run(
-        [sys.executable, version_script, "--repo", project_root],
+        ["git", "describe", "--tags", "--always"],
         capture_output=True,
         text=True,
+        cwd=project_root,
     )
     if version_result.returncode != 0 or not version_result.stdout.strip():
         env_error(
             "Failed to compute the image version string.",
-            f"Ran: {sys.executable} {version_script} --repo {project_root}\n"
+            f"Ran in {project_root}: git describe --tags --always\n"
             f"      {version_result.stderr.strip()}",
         )
     version = version_result.stdout.strip()
+
+    # Builds come from committed checkouts only: any modified, staged, or
+    # untracked file refuses the build, with the status listing in the
+    # refusal so the operator sees which files are in the way. Committing
+    # or stashing restores the build.
+    status_result = subprocess.run(
+        ["git", "status", "--porcelain=v1", "--untracked-files=all"],
+        capture_output=True,
+        text=True,
+        cwd=project_root,
+    )
+    if status_result.returncode != 0:
+        env_error(
+            f"Failed to inspect the working tree: {status_result.stderr.strip()}",
+        )
+    if status_result.stdout:
+        env_error(
+            "The working tree is not clean — building requires a committed checkout. "
+            "git status --porcelain=v1 --untracked-files=all reports:\n"
+            f"{status_result.stdout.rstrip()}",
+            "Commit or stash the files above, then rerun the build.",
+        )
 
     all_tags = resolve_tags(args)
     full_image_names = []

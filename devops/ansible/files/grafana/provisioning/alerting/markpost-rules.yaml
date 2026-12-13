@@ -1,11 +1,38 @@
-# markpost alert rules — one of the four tenant files the Grafana platform
-# provisions (pushed by devops/ansible/grafana-tenant.yml; see the 2026-10-11
-# grafana-tenant-rebuild RFC). Twelve rules reconcile against the inventory
-# table in docs/monitoring.md: its six rows expand to eleven evaluating rules
-# (5xx ratio at two thresholds, p95 latency, request-rate collapse, delivery
-# backlog level + growth, delivery failures, CDN purge failures, telemetry gap
-# per environment x3 — dev ships telemetry since #135's wiring) plus the
-# paused ERROR-log-rate rule below the table.
+# markpost alert rules — markpost's rules on the Grafana platform (pushed by
+# devops/ansible/grafana-tenant.yml; the contract these files follow is in the
+# 2026-12-06 grafana-tenant-contract RFC). Twelve rules reconcile against the
+# inventory table in docs/monitoring.md: its six rows expand to eleven
+# evaluating rules (5xx ratio at two thresholds, p95 latency, request-rate
+# collapse, delivery backlog level + growth, delivery failures, CDN purge
+# failures, telemetry gap per environment x3 — dev ships telemetry since #135's
+# wiring) plus the paused ERROR-log-rate rule below the table.
+#
+# Rules only. Where an alert goes is the platform's — one contact point and
+# one notification policy for every project — so this file carries no contact
+# point, no route and no notification_settings on a rule. Every rule lives in
+# the markpost folder: Grafana labels its alerts with that folder
+# (grafana_folder), which is what keeps markpost's alerts apart from another
+# project's on the shared instance.
+#
+# Grafana adds and updates the rules below by uid and removes none: a rule
+# taken out of this file keeps running until its uid is listed under
+# deleteRules.
+#
+# Every query is instant: Grafana evaluates it at one point whatever its
+# relativeTimeRange says, yet refuses the whole file unless each range has
+# from greater than to. Each `from` therefore mirrors the query's own lookback
+# window, and nothing more. The whole file is read against what Grafana
+# accepts before it is pushed (scripts/check_grafana_files.py).
+#
+# A summary cannot do arithmetic: a Go template has no operators, and Grafana
+# logs "Error in expanding template" at every evaluation while the annotation
+# comes out empty. A percentage is therefore computed in the query, and its
+# threshold is a percentage too (the 5xx share and the rate collapse).
+#
+# The runtime metric a telemetry-gap rule keys on goes by the OpenTelemetry
+# Go SDK's stable name, process.runtime.go.goroutines. The go.goroutine.count
+# the SDK used to emit is gone, and absent_over_time on a name nothing sends
+# never stops firing.
 #
 # Query scoping: rules pin service.name instead of a dashboard variable, and
 # slice nothing by env except the per-env telemetry-gap rules. noDataState is
@@ -32,13 +59,13 @@ groups:
             relativeTimeRange:
               from: 300
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?", http.response.status_code=~"5.."}[5m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[5m]))
+              expr: 100 * (sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?", http.response.status_code=~"5.."}[5m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[5m])))
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -50,7 +77,7 @@ groups:
               conditions:
                 - evaluator:
                     params:
-                      - 0.05
+                      - 5
                     type: gt
                   operator:
                     type: and
@@ -78,7 +105,7 @@ groups:
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: 5xx responses are {{printf "%.0f" (100 * $values.A.Value)}}% of request rate (5m)
+          summary: 5xx responses are {{printf "%.0f" $values.A.Value}}% of request rate (5m)
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
           dashboard: /d/markpost-http/markpost-http
         labels:
@@ -92,13 +119,13 @@ groups:
             relativeTimeRange:
               from: 120
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?", http.response.status_code=~"5.."}[2m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[2m]))
+              expr: 100 * (sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?", http.response.status_code=~"5.."}[2m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[2m])))
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -110,7 +137,7 @@ groups:
               conditions:
                 - evaluator:
                     params:
-                      - 0.2
+                      - 20
                     type: gt
                   operator:
                     type: and
@@ -138,7 +165,7 @@ groups:
         execErrState: Alerting
         for: 2m
         annotations:
-          summary: 5xx responses are {{printf "%.0f" (100 * $values.A.Value)}}% of request rate (2m)
+          summary: 5xx responses are {{printf "%.0f" $values.A.Value}}% of request rate (2m)
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
           dashboard: /d/markpost-http/markpost-http
         labels:
@@ -152,11 +179,11 @@ groups:
             relativeTimeRange:
               from: 300
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
               expr: histogram_quantile(0.95, sum by (le) (rate(http.server.request.duration_bucket{service.name=~"markpost(-dev|-staging)?"}[5m])))
               instant: true
@@ -212,13 +239,13 @@ groups:
             relativeTimeRange:
               from: 4200
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[10m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[10m] offset 1h))
+              expr: 100 * (sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[10m])) / sum(rate(http.server.request.duration_count{service.name=~"markpost(-dev|-staging)?"}[10m] offset 1h)))
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -230,7 +257,7 @@ groups:
               conditions:
                 - evaluator:
                     params:
-                      - 0.2
+                      - 20
                     type: lt
                   operator:
                     type: and
@@ -258,7 +285,7 @@ groups:
         execErrState: Alerting
         for: 10m
         annotations:
-          summary: 10m request rate is {{printf "%.0f" (100 * $values.A.Value)}}% of the hour-ago baseline
+          summary: 10m request rate is {{printf "%.0f" $values.A.Value}}% of the hour-ago baseline
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
           dashboard: /d/markpost-http/markpost-http
         labels:
@@ -275,13 +302,13 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 0
+              from: 600
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
               expr: max(markpost.delivery.pending{service.name=~"markpost(-dev|-staging)?"})
               instant: true
@@ -335,13 +362,13 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 0
+              from: 900
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
               expr: max(markpost.delivery.pending{service.name=~"markpost(-dev|-staging)?"}) - max(markpost.delivery.pending{service.name=~"markpost(-dev|-staging)?"} offset 15m)
               instant: true
@@ -397,11 +424,11 @@ groups:
             relativeTimeRange:
               from: 900
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
               expr: sum by (error_category) (rate(markpost.delivery.failed_total{service.name=~"markpost(-dev|-staging)?"}[15m]))
               instant: true
@@ -457,11 +484,11 @@ groups:
             relativeTimeRange:
               from: 900
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
               expr: sum(rate(markpost.cdn.purge_failure_total{service.name=~"markpost(-dev|-staging)?"}[15m]))
               instant: true
@@ -519,15 +546,15 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 0
+              from: 600
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(go.goroutine.count{service.name="markpost-dev", deployment.environment.name="dev"}[10m])
+              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-dev", deployment.environment.name="dev"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -580,15 +607,15 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 0
+              from: 600
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(go.goroutine.count{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
+              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -641,15 +668,15 @@ groups:
         data:
           - refId: A
             relativeTimeRange:
-              from: 0
+              from: 600
               to: 0
-            datasourceUid: victoriametrics
+            datasourceUid: victoria-metrics
             model:
               datasource:
                 type: prometheus
-                uid: victoriametrics
+                uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(go.goroutine.count{service.name="markpost", deployment.environment.name="production"}[10m])
+              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost", deployment.environment.name="production"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -713,11 +740,11 @@ groups:
             relativeTimeRange:
               from: 300
               to: 0
-            datasourceUid: victorialogs
+            datasourceUid: victoria-logs
             model:
               datasource:
-                type: victoriametrics-logs
-                uid: victorialogs
+                type: victoriametrics-logs-datasource
+                uid: victoria-logs
               expr: severity_text:ERROR | stats by (_time:5m) count()
               queryType: range
               refId: A

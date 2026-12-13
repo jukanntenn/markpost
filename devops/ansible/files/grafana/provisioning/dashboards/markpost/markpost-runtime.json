@@ -8,9 +8,9 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
-      "description": "go.goroutine.count from the contrib runtime collector — the telemetry-gap alert rules key on this instrument.",
+      "description": "process.runtime.go.goroutines from the contrib runtime collector — the telemetry-gap alert rules key on this instrument.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -36,10 +36,10 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.goroutine.count{deployment.environment.name=~\"$env\"}",
+          "expr": "process.runtime.go.goroutines{deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -51,7 +51,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "go.memory.used split by memory.type (stack / other).",
       "fieldConfig": {
@@ -79,7 +79,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.memory.used{deployment.environment.name=~\"$env\"}",
@@ -94,7 +94,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "go.config.gogc — the GOGC target percentage.",
       "fieldConfig": {
@@ -122,7 +122,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.config.gogc{deployment.environment.name=~\"$env\"}",
@@ -137,7 +137,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "Heap pressure: go.memory.allocated approaching go.memory.gc.goal means the GC is about to run — the actionable signal now that direct GC-count/pause instruments no longer exist.",
       "fieldConfig": {
@@ -165,7 +165,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.memory.allocated{deployment.environment.name=~\"$env\"}",
@@ -176,7 +176,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.memory.gc.goal{deployment.environment.name=~\"$env\"}",
@@ -191,7 +191,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "go.memory.limit is only observed when a GOMEMLIMIT exists.",
       "fieldConfig": {
@@ -219,7 +219,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.memory.limit{deployment.environment.name=~\"$env\"}",
@@ -234,7 +234,7 @@
     {
       "datasource": {
         "type": "prometheus",
-        "uid": "victoriametrics"
+        "uid": "victoria-metrics"
       },
       "description": "go.processor.limit — the OS thread cap.",
       "fieldConfig": {
@@ -262,7 +262,7 @@
         {
           "datasource": {
             "type": "prometheus",
-            "uid": "victoriametrics"
+            "uid": "victoria-metrics"
           },
           "editorMode": "code",
           "expr": "go.processor.limit{deployment.environment.name=~\"$env\"}",
@@ -284,9 +284,9 @@
         "current": {},
         "datasource": {
           "type": "prometheus",
-          "uid": "victoriametrics"
+          "uid": "victoria-metrics"
         },
-        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
+        "definition": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -294,7 +294,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(go.goroutine.count, deployment.environment.name)",
+          "query": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

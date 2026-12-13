@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/proposed/process/2026-12-13-caddyfile-core-and-config-drift-gates.md
-2026-12-13-caddyfile-core-and-config-drift-gates.md: d909b7831ac1ac3ff70fefc79c702b1b7dc0f3cb
-2026-12-13-caddyfile-core-and-config-drift-gates.zh.md: 47aad3d7db27471ef3d886fcce8a00cf4ea9af28
+2026-12-13-caddyfile-core-and-config-drift-gates.md: a0e26ae1588f9341feb86b16c38a44ced7cd22b6
+2026-12-13-caddyfile-core-and-config-drift-gates.zh.md: 350d08e56713ff97f241e2668f071beae3a3161f

@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/proposed/simplification/2026-12-13-native-single-platform-docker-build.md
+2026-12-13-native-single-platform-docker-build.md: e0bb9f6aa446853b84db29de97a89cd3e45e5d6c
+2026-12-13-native-single-platform-docker-build.zh.md: 19d057c48fee6640eda498f236e52ea4df7fcd46

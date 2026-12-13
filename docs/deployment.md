@@ -250,7 +250,7 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 | Variable           | dev                                                      | staging                          | production                     |
 | ------------------ | -------------------------------------------------------- | -------------------------------- | ------------------------------ |
-| `image`            | `192.168.5.50:5000/markpost:main`                        | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>` |
+| `image`            | `192.168.5.200:5001/markpost:main`                       | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>` |
 | `expected_version` | `git describe --tags --always` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`             |
 | `host_port`        | `8089`                                                   | `8089`                           | `2053`                         |
 | `tls_profile`      | `http`                                                   | `http` (tunnel terminates HTTPS) | `origin` (CF Full strict)      |
@@ -312,15 +312,15 @@ docker compose logs -f markpost    # Caddy + Go (s6 merges both to stdout)
 
 ## 7. Image tag semantics
 
-| Tag          | Registry            | Points at                                              | Moved by                               |
-| ------------ | ------------------- | ------------------------------------------------------ | -------------------------------------- |
-| `main`       | `192.168.5.50:5000` | whatever `docker/build.py` last built from a workspace | local `python3 docker/build.py --push` |
-| `X.Y.Z`      | Docker Hub          | git tag `vX.Y.Z` (stable release)                      | `docker-publish.yml` on tag push       |
-| `X.Y.Z-rc.N` | Docker Hub          | git tag `vX.Y.Z-rc.N` (prerelease)                     | `docker-publish.yml` on tag push       |
-| `latest`     | Docker Hub          | the newest **stable** release (never a prerelease)     | `docker-publish.yml`, stable only      |
+| Tag          | Registry             | Points at                                              | Moved by                               |
+| ------------ | -------------------- | ------------------------------------------------------ | -------------------------------------- |
+| `main`       | `192.168.5.200:5001` | whatever `docker/build.py` last built from a workspace | local `python3 docker/build.py --push` |
+| `X.Y.Z`      | Docker Hub           | git tag `vX.Y.Z` (stable release)                      | `docker-publish.yml` on tag push       |
+| `X.Y.Z-rc.N` | Docker Hub           | git tag `vX.Y.Z-rc.N` (prerelease)                     | `docker-publish.yml` on tag push       |
+| `latest`     | Docker Hub           | the newest **stable** release (never a prerelease)     | `docker-publish.yml`, stable only      |
 
 - Git tags follow SemVer 2.0.0: `v0.1.3` stable, `v0.1.3-rc.1` prerelease (the hyphen is required — `v0.1.3rc1` is invalid semver and breaks every semver-aware tool). Docker tags strip the leading `v`.
 - A release is stable iff the git tag matches `^v\d+\.\d+\.\d+$` exactly — one rule, shared verbatim by `docker-publish.yml` (latest gating) and `release.yml` (prerelease / make_latest flags).
 - Docker Hub tags published before the format switch (`v0.1.0` … `v0.2.0-rc.3`, with the `v`) remain as-is; new releases use the no-`v` form.
 - `main` never leaves the internal registry, and CI never builds it — it is purely the local-build rolling tag that dev (fn) tracks.
-- Local multi-arch builds (`docker/build.py --push --all-platforms`) go through buildx + QEMU; the release workflow instead builds each platform natively (amd64 on x86 runners, arm64 on the GitHub arm runner) and merges manifests — no emulation, no registry cache.
+- Local builds (`docker/build.py`) produce a single-platform image for the build host (amd64); multi-architecture manifests come only from the release workflow, which builds each platform natively (amd64 on x86 runners, arm64 on the GitHub arm runner) and merges manifests — no emulation, no registry cache.

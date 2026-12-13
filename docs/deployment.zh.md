@@ -290,7 +290,7 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 | 变量               | dev                                              | staging                         | production                     |
 | ------------------ | ------------------------------------------------ | ------------------------------- | ------------------------------ |
-| `image`            | `192.168.5.50:5000/markpost:main`                | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>` |
+| `image`            | `192.168.5.200:5001/markpost:main`               | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>` |
 | `expected_version` | 部署检出区的 `git describe --tags --always` 输出 | `<pinned git tag>`              | `<pinned git tag>`             |
 | `host_port`        | `8089`                                           | `8089`                          | `2053`                         |
 | `tls_profile`      | `http`                                           | `http`（隧道终结 HTTPS）        | `origin`（CF Full strict）     |
@@ -368,15 +368,15 @@ docker compose logs -f markpost    # Caddy + Go (s6 merges both to stdout)
 
 ## 7. 镜像标签语义
 
-| 标签         | registry            | 指向                                       | 由谁移动                              |
-| ------------ | ------------------- | ------------------------------------------ | ------------------------------------- |
-| `main`       | `192.168.5.50:5000` | `docker/build.py` 最近从某工作区构建的内容 | 本地 `python3 docker/build.py --push` |
-| `X.Y.Z`      | Docker Hub          | git 标签 `vX.Y.Z`（稳定 release）          | `docker-publish.yml` 于标签推送       |
-| `X.Y.Z-rc.N` | Docker Hub          | git 标签 `vX.Y.Z-rc.N`（预发布）           | `docker-publish.yml` 于标签推送       |
-| `latest`     | Docker Hub          | 最新的**稳定** release（绝非预发布）       | `docker-publish.yml`，仅稳定版        |
+| 标签         | registry             | 指向                                       | 由谁移动                              |
+| ------------ | -------------------- | ------------------------------------------ | ------------------------------------- |
+| `main`       | `192.168.5.200:5001` | `docker/build.py` 最近从某工作区构建的内容 | 本地 `python3 docker/build.py --push` |
+| `X.Y.Z`      | Docker Hub           | git 标签 `vX.Y.Z`（稳定 release）          | `docker-publish.yml` 于标签推送       |
+| `X.Y.Z-rc.N` | Docker Hub           | git 标签 `vX.Y.Z-rc.N`（预发布）           | `docker-publish.yml` 于标签推送       |
+| `latest`     | Docker Hub           | 最新的**稳定** release（绝非预发布）       | `docker-publish.yml`，仅稳定版        |
 
 - Git 标签遵循 SemVer 2.0.0：`v0.1.3` 稳定、`v0.1.3-rc.1` 预发布（连字符必需 —— `v0.1.3rc1` 不是合法 semver，会弄坏每个 semver 感知的工具）。Docker 标签去掉前导 `v`。
 - 一个 release 是稳定的，当且仅当 git 标签精确匹配 `^v\d+\.\d+\.\d+$` —— 单一规则，由 `docker-publish.yml`（latest 门控）与 `release.yml`（prerelease / make_latest 旗标）逐字共享。
 - 格式切换前发布的 Docker Hub 标签（`v0.1.0` … `v0.2.0-rc.3`，带 `v`）保持原样；新 release 用无 `v` 形式。
 - `main` 从不离开内部 registry，CI 也从不构建它 —— 它纯粹是 dev（fn）跟踪的本地构建滚动标签。
-- 本地多架构构建（`docker/build.py --push --all-platforms`）经 buildx + QEMU；release 工作流则原生构建每个平台（x86 runner 上 amd64、GitHub arm runner 上 arm64）再合并 manifest —— 无模拟、无 registry 缓存。
+- 本地构建（`docker/build.py`）产出面向构建主机（amd64）的单平台镜像；多架构 manifest 只出自 release 工作流，它原生构建每个平台（x86 runner 上 amd64、GitHub arm runner 上 arm64）再合并 manifest —— 无模拟、无 registry 缓存。

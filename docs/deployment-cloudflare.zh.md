@@ -81,7 +81,7 @@ ansible localhost -m debug -a "var=<name>" \
 ansible-playbook devops/ansible/deploy.yml -e target=production --ask-become-pass
 ```
 
-playbook 渲染 compose + `config.toml` + Caddyfile、落位宿主 Caddy 网关的站点块（变更时重载）、拉取固定镜像、按 postgres → migrate → app 启动，并经边缘验证 health + version。
+playbook 渲染 compose + `config.toml`、拉取固定镜像、渲染 Caddyfile、落位宿主 Caddy 网关的站点块（变更时重载）、按 postgres → migrate → app 启动，并经边缘验证 health + version。这三份渲染产物各自在替换线上文件之前被校验，此时没有任何容器停止 —— compose 渲染结果经 `docker compose config`，Caddyfile 经固定镜像里的 caddy，网关站点块经宿主机自己的 caddy —— 校验器拒绝的文件会使本次执行失败，线上文件保持原样。
 
 <a id="verify"></a>
 

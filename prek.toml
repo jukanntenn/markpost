@@ -147,19 +147,20 @@ pass_filenames = true
 groups = ["fmt"]
 stages = ["pre-commit"]
 
-# docker compose config: validates all three compose files the way the
+# docker compose config: validates every static compose file the way the
 # engine parses them — YAML anchor/merge-key resolution (docker/docker-compose.yml
 # uses x-image/x-app-env + <<:), ${VAR:-default} interpolation, and the compose
 # schema. None of that is covered by the builtin check-yaml. Client-side only:
-# no daemon interaction, and runners/dev machines running this repo already
-# ship the compose plugin. Skips (with a notice) where docker is absent.
+# no daemon interaction. The deploy template's renders take the same check in
+# ansible-templates. Skips (with a notice) where docker is absent; under CI
+# (the CI env var) that absence fails the run.
 [[repos.hooks]]
 id = "compose-config"
-name = "docker compose config (devops + docker)"
+name = "docker compose config (static compose files)"
 language = "system"
-entry = "docker compose version >/dev/null 2>&1 || { echo 'docker compose unavailable, skipping'; exit 0; }; docker compose -f devops/docker-compose.yml config --quiet && docker compose -f docker/docker-compose.yml config --quiet && docker compose -f docker/docker-compose.local.yml config --quiet"
+entry = "docker compose version >/dev/null 2>&1 || { echo 'docker compose unavailable, skipping'; [ -z \"${CI:-}\" ] || { echo 'CI requires docker compose: the gate cannot be skipped here' >&2; exit 1; }; exit 0; }; for f in devops/docker-compose.yml docker/docker-compose.yml docker/docker-compose.local.yml e2e/docker-compose.yml scripts/loadtest/capacity/docker-compose.yml; do docker compose -f \"$f\" config --quiet || exit 1; done"
 shell = "bash"
-files = "^(devops|docker)/docker-compose[^/]*\\.yml$"
+files = "(^|/)docker-compose[^/]*\\.ya?ml$"
 pass_filenames = false
 stages = ["pre-commit"]
 
@@ -235,13 +236,42 @@ pass_filenames = false
 stages = ["pre-commit"]
 
 # Ansible Jinja2 templates: validate they render to parseable output (no
-# formatting — see caddy-fmt note on why djlint is not used).
+# formatting — see caddy-fmt note on why djlint is not used), and that the
+# compose engine accepts every rendered compose. Starts through
+# scripts/with_render_libs.py: without jinja2 and PyYAML the script skips
+# with exit 0, which in CI would read as a pass.
 [[repos.hooks]]
 id = "ansible-templates"
 name = "ansible templates render+parse (j2)"
 language = "system"
-entry = "scripts/check-ansible-templates.py"
-files = "^devops/ansible/templates/.*\\.j2$"
+entry = "python3 scripts/with_render_libs.py scripts/check-ansible-templates.py"
+files = "^devops/ansible/templates/.*\\.j2$|^scripts/(with_render_libs|check-ansible-templates)\\.py$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+# Compose shape: the compose files fork by audience on purpose, so what the
+# family shares is asserted instead of factored out. The standard is the
+# production render of the deploy compose template; every other compose file
+# must agree on the Postgres GUCs, the image pin, the log cap and the socket
+# healthcheck unless scripts/check_compose_shape.py records its divergence.
+# It starts through scripts/with_render_libs.py, like ansible-templates.
+[[repos.hooks]]
+id = "compose-shape"
+name = "compose shape (family vs production render)"
+language = "system"
+entry = "python3 scripts/with_render_libs.py scripts/check_compose_shape.py"
+files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-compose\\.yml\\.j2$|^scripts/(check_compose_shape|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
+pass_filenames = false
+stages = ["pre-commit"]
+
+# Its unit suite also pins what the gate compares in the template, so a
+# template edit cannot silently shrink the check.
+[[repos.hooks]]
+id = "compose-shape-tests"
+name = "compose shape unit tests"
+language = "system"
+entry = "python3 scripts/with_render_libs.py scripts/check_compose_shape_test.py"
+files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-compose\\.yml\\.j2$|^scripts/(check_compose_shape|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
 

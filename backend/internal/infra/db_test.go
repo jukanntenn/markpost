@@ -64,6 +64,38 @@ func TestNew_PinsSessionTimezoneAndNowFunc(t *testing.T) {
 	}
 }
 
+// TestNew_DailyBucketsFollowSessionTimezone pins what DailyStats relies on:
+// DATE() over a timestamptz is computed in the session time zone, so the
+// delivery trend's days cut at the configured zone's midnight, not UTC's.
+func TestNew_DailyBucketsFollowSessionTimezone(t *testing.T) {
+	_ = SetupTestDB(t)
+	ctx := context.Background()
+	dsn, err := testPGContainer.ConnectionString(ctx, "sslmode=disable")
+	if err != nil {
+		t.Fatalf("dsn: %v", err)
+	}
+	savedLocal := time.Local
+	t.Cleanup(func() { time.Local = savedLocal })
+
+	dbInst, err := New(dsn, "Asia/Shanghai")
+	if err != nil {
+		t.Fatalf("New: %v", err)
+	}
+	t.Cleanup(func() {
+		sqlDB, _ := dbInst.DB().DB()
+		_ = sqlDB.Close()
+	})
+
+	// 18:00 UTC on January 1 is already January 2 in Shanghai.
+	var day string
+	if err := dbInst.DB().Raw("SELECT TO_CHAR(DATE('2026-01-01T18:00:00Z'::timestamptz), 'YYYY-MM-DD')").Scan(&day).Error; err != nil {
+		t.Fatalf("DATE(): %v", err)
+	}
+	if day != "2026-01-02" {
+		t.Errorf("day = %q, want 2026-01-02 (the session zone's calendar day)", day)
+	}
+}
+
 // TestNew_RejectsUnknownTimezone ensures a bogus IANA name fails fast at boot
 // rather than silently falling back to UTC.
 func TestNew_RejectsUnknownTimezone(t *testing.T) {

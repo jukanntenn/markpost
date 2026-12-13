@@ -74,9 +74,9 @@ type AttemptRepository interface {
 	// to their post and channel, for the dashboard activity feed's "投递中"
 	// state (K.2 / GET /delivery/pending).
 	ListPending(ctx context.Context, userID int) ([]*PendingAttemptRow, error)
-	// DailyStats aggregates delivery_history rows by UTC day and status for the
-	// user over the last days days (trend chart, B2.7). Days with no rows are
-	// absent from the result.
+	// DailyStats aggregates delivery_history rows by day, cut at the session
+	// time zone's midnight, and status for the user over the last days days
+	// (trend chart, B2.7). Days with no rows are absent from the result.
 	DailyStats(ctx context.Context, userID, days int) ([]*DailyStat, error)
 	// DailyStatsAll is the admin cross-user variant of DailyStats (D2.5).
 	DailyStatsAll(ctx context.Context, days int) ([]*DailyStat, error)
@@ -107,7 +107,7 @@ type HistoryFilter struct {
 
 // DailyStat is one day's terminal delivery outcome counts.
 type DailyStat struct {
-	Day       string `json:"day" gorm:"column:day"` // YYYY-MM-DD (UTC)
+	Day       string `json:"day" gorm:"column:day"` // YYYY-MM-DD in the session time zone
 	Delivered int64  `json:"delivered" gorm:"column:delivered"`
 	Failed    int64  `json:"failed" gorm:"column:failed"`
 	Expired   int64  `json:"expired" gorm:"column:expired"`

@@ -2756,7 +2756,7 @@ const docTemplate = `{
             "type": "object",
             "properties": {
                 "day": {
-                    "description": "YYYY-MM-DD (UTC)",
+                    "description": "YYYY-MM-DD in the session time zone",
                     "type": "string"
                 },
                 "delivered": {

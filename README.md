@@ -103,7 +103,6 @@ All configuration is done via environment variables. Set them in your `.env` fil
 | `MARKPOST_JWT__ACCESS_SIGNING_KEY`  | JWT access token signing key     | `change-me` |
 | `MARKPOST_JWT__REFRESH_SIGNING_KEY` | JWT refresh token signing key    | `change-me` |
 | `MARKPOST_SERVER__PUBLIC_URL`       | Public URL of the service        | _(empty)_   |
-| `MARKPOST_TIMEZONE`                 | Container timezone               | `UTC`       |
 | `MARKPOST_POST__RETENTION_DAYS`     | Days before posts expire         | `7`         |
 
 For the full list, see [`.env.example`](docker/.env.example).

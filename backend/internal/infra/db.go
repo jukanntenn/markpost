@@ -6,6 +6,10 @@ import (
 	"strings"
 	"time"
 
+	// The runtime image ships no zone database, so the binary carries its own;
+	// without it LoadLocation below resolves only UTC.
+	_ "time/tzdata"
+
 	"gorm.io/driver/postgres"
 	"gorm.io/gorm"
 )

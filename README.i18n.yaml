@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record README.md
-README.md: e44704f2125bfdf8c43931661dc17002b63dc9e6
-README.zh.md: 0b34c73557687f3bf5e5a1526ae7aba76c22de09
+README.md: d3d424afdba9995b06970419396ac8d5b83b0d12
+README.zh.md: ce10d6ed666a034aebccac895fa20c443a3ff622

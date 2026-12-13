@@ -10,7 +10,8 @@
 | -------------------- | ---------------- | ------------------ | -------------- |
 | `golang:1.26-alpine` | 后端构建器       | 锁定到 Alpine      | ~150MB         |
 | `alpine:3.21`        | 后端运行时       | 锁定               | ~3MB           |
-| `node:24-alpine3.21` | 前端构建与运行时 | 锁定到 Alpine 3.21 | ~60MB          |
+| `node:24-alpine3.21` | 前端构建器       | 锁定到 Alpine 3.21 | ~60MB          |
+| `caddy:2.9.1-alpine` | Caddy 二进制来源 | 锁定到 Alpine      | ~18MB          |
 
 所有基础镜像都锁定到具体的 Alpine 版本（`alpine:3.21`、`alpine3.21`），保证构建可复现。不使用未锁定的 `latest` 标签。
 
@@ -50,7 +51,7 @@ markpost/
 │   └── ansible/                     # Deployment playbooks and templates
 ├── backend/                         # No subtree dockerignore — root **/ patterns cover nested paths
 └── frontend/
-    └── package.json                 # Contains "packageManager" field for corepack
+    └── package.json                 # Pins the pnpm version in "packageManager"
 ```
 
 <a id="optimization-mechanisms"></a>
@@ -66,7 +67,9 @@ markpost/
 **后端**（`docker/Dockerfile` 的 `go-build` 阶段）：
 
 1. `COPY go.mod go.sum` → `RUN go mod download` —— 除非依赖变化，否则命中缓存
-2. `COPY . .` → `RUN go generate ./...` → `RUN CGO_ENABLED=0 go build` —— 仅在源码变化后重新执行
+2. `COPY . .` → `RUN CGO_ENABLED=0 go build` —— 仅在源码变化后重新执行
+
+镜像只编译已提交的树：构建中不运行任何生成命令；对生成产物漂移的提交判失败的是 prek 门禁 `backend-generate-check`。
 
 **前端**（`node-build` 阶段）：
 
@@ -78,7 +81,7 @@ markpost/
 
 ### 静态构建（后端）
 
-后端以 `CGO_ENABLED=0` 构建：纯 Go、静态链接的二进制，无 C 依赖、无 libc 链接问题。运行时镜像只需要 `ca-certificates` 和 `tzdata`（组合镜像再加上 Caddy 与 s6-overlay）。
+后端以 `CGO_ENABLED=0` 构建：纯 Go、静态链接的二进制，无 C 依赖、无 libc 链接问题。运行时镜像只需要 `ca-certificates` 和 `curl`（组合镜像再加上 Caddy 与 s6-overlay）。镜像不含 `tzdata` 包：容器 OS 时区恒为 UTC，二进制为 `[db].timezone` 内嵌了自己的时区数据库。
 
 <a id="static-export-frontend"></a>
 
@@ -86,11 +89,11 @@ markpost/
 
 Next.js 配置了 `output: "export"`，在 `out/` 下产出纯静态站点。运行时镜像把 `out/` 复制到 `/app/frontend`，Caddy 直接伺服它并把 API 路径反向代理到 Go 后端 —— 运行时镜像中没有 Node 进程。
 
-<a id="corepack-frontend"></a>
+<a id="pnpm-frontend"></a>
 
-### Corepack（前端）
+### pnpm（前端）
 
-pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 pnpm 版本锁定在 `package.json` 的 `packageManager` 字段，保证构建可复现。
+pnpm 在构建期经 `npm install -g pnpm@<version>` 安装，`docker/Dockerfile` 与 `devops/frontend.Dockerfile` 皆然。版本号在构建期从 `package.json` 的 `packageManager` 字段读取，两者不会漂移。不使用 corepack：Node 从 v25 起不再分发它，而 pnpm 官方镜像对钉住的版本不发布 Alpine 变体。
 
 <a id="build-context-filtering"></a>
 
@@ -99,6 +102,12 @@ pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 
 所有构建面 —— `docker/build.py`（生产）、`devops/` 的 dev compose、CI 的 `docker-publish.yml` —— 都以仓库根为上下文，因此根 `.dockerignore` 是唯一生效的过滤器；不存在子树 dockerignore。
 
 无斜杠模式（`.env`、`*.log`）只匹配上下文根，这一点与 gitignore（匹配任意深度）不同 —— 嵌套的本地文件因此需要显式 `**/` 模式：`**/.env*` 与密钥类（`**/*.pem`、`**/*.key`、`**/id_rsa*` 等）让本地密钥进不了上下文，即使 git（以及 prek 的 detect-private-key）根本看不到它们；`**/*.local*` 家族排除本地变体配置（`docker/Caddyfile.local`、`docker/docker-compose.local.yml`）。未来构建若需要命中这些模式的入树文件，必须在同一变更中加 `!` 例外。
+
+<a id="verified-inputs"></a>
+
+### 已校验输入
+
+s6-overlay 压缩包在使用前经过校验：noarch 压缩包走 `ADD --checksum`，逐架构压缩包走 `sha256sum -c`，各自对照 `docker/Dockerfile` 里的 sha256 字面量。跳过字面量的版本升级会让构建失败。Caddy 的二进制从其官方镜像 `caddy:${CADDY_VERSION}-alpine` 复制而来，由全局 `ARG` 命名、以 tag 钉住。pnpm 是唯一没有自己字面量的输入：见 [pnpm（前端）](#pnpm-frontend)。
 
 <a id="build-cache"></a>
 
@@ -144,7 +153,7 @@ pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 
 - **干净树：** `git describe --tags --always`。发布镜像由 CI 从干净的 tag checkout 构建，因此发布版本串就是 tag 本身。
 - **脏树：** `<describe>-dirty.<8 hex>` —— 基底提交加工作区增量的确定性摘要（tracked diff 与未跟踪且未 ignore 文件的内容）。同提交、不同内容的两场脏构建互不相等；重建完全相同的树会复现同一字符串。部署检查因此对重建镜像放行、对构建后编辑过的 checkout 失败（MRFC 2026-09-03-dirty-tree-image-version-string）。
 
-版本解析失败以退出码 2 结束（环境检查失败）。无提交的仓库烘焙 `dev`。
+版本解析失败以退出码 2 结束（环境检查失败）。无提交的仓库烘焙 `undefined`——不带 `VERSION` build-arg 的构建上报的也是这个词，即 Dockerfile 的 `ARG VERSION` 默认值。
 
 <a id="cli-flags"></a>
 

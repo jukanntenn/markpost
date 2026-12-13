@@ -4,11 +4,12 @@ English | [中文](build-specification.zh.md)
 
 ## Base Images
 
-| Image                | Stage                      | Version               | Size (compressed) |
-| -------------------- | -------------------------- | --------------------- | ----------------- |
-| `golang:1.26-alpine` | Backend builder            | Pinned to Alpine      | ~150MB            |
-| `alpine:3.21`        | Backend runtime            | Pinned                | ~3MB              |
-| `node:24-alpine3.21` | Frontend builder & runtime | Pinned to Alpine 3.21 | ~60MB             |
+| Image                | Stage               | Version               | Size (compressed) |
+| -------------------- | ------------------- | --------------------- | ----------------- |
+| `golang:1.26-alpine` | Backend builder     | Pinned to Alpine      | ~150MB            |
+| `alpine:3.21`        | Backend runtime     | Pinned                | ~3MB              |
+| `node:24-alpine3.21` | Frontend builder    | Pinned to Alpine 3.21 | ~60MB             |
+| `caddy:2.9.1-alpine` | Caddy binary source | Pinned to Alpine      | ~18MB             |
 
 All base images are pinned to specific Alpine versions (`alpine:3.21`, `alpine3.21`) for build reproducibility. Unpinned `latest` tags are not used.
 
@@ -44,7 +45,7 @@ markpost/
 │   └── ansible/                     # Deployment playbooks and templates
 ├── backend/                         # No subtree dockerignore — root **/ patterns cover nested paths
 └── frontend/
-    └── package.json                 # Contains "packageManager" field for corepack
+    └── package.json                 # Pins the pnpm version in "packageManager"
 ```
 
 ## Optimization Mechanisms
@@ -56,7 +57,9 @@ Dependencies are installed before source code is copied. This ensures that code 
 **Backend** (`go-build` stage of `docker/Dockerfile`):
 
 1. `COPY go.mod go.sum` → `RUN go mod download` — cached unless dependencies change
-2. `COPY . .` → `RUN go generate ./...` → `RUN CGO_ENABLED=0 go build` — only re-runs after source changes
+2. `COPY . .` → `RUN CGO_ENABLED=0 go build` — only re-runs after source changes
+
+The image compiles the committed tree: no generation command runs in the build, and the prek gate `backend-generate-check` is what fails a commit whose generated output drifted.
 
 **Frontend** (`node-build` stage):
 
@@ -66,21 +69,25 @@ Dependencies are installed before source code is copied. This ensures that code 
 
 ### Static Build (Backend)
 
-The backend builds with `CGO_ENABLED=0`: a pure-Go, statically linked binary with no C dependencies and no libc linkage concerns. The runtime image only needs `ca-certificates` and `tzdata` (plus Caddy and s6-overlay for the composite image).
+The backend builds with `CGO_ENABLED=0`: a pure-Go, statically linked binary with no C dependencies and no libc linkage concerns. The runtime image only needs `ca-certificates` and `curl` (plus Caddy and s6-overlay for the composite image). It ships no `tzdata` package: the container's OS zone is UTC, and the binary embeds its own timezone database for `[db].timezone`.
 
 ### Static Export (Frontend)
 
 Next.js is configured with `output: "export"`, which produces a plain static site under `out/`. The runtime image copies `out/` to `/app/frontend`, and Caddy serves it directly and reverse-proxies API paths to the Go backend — there is no Node process in the runtime image.
 
-### Corepack (Frontend)
+### pnpm (Frontend)
 
-pnpm is activated via `corepack enable` instead of `npm install -g pnpm`. The exact pnpm version is pinned in `package.json`'s `packageManager` field, ensuring reproducible builds.
+pnpm is installed at build time with `npm install -g pnpm@<version>`, in both `docker/Dockerfile` and `devops/frontend.Dockerfile`. The version is read from `package.json`'s `packageManager` field during the build, so the two cannot drift. corepack is not used: Node stopped distributing it from v25, and pnpm's official image publishes no Alpine variant for the pinned version.
 
 ### Build Context Filtering
 
 Every build surface — `docker/build.py` (production), the `devops/` dev compose files, and CI's `docker-publish.yml` — builds from the repo root, so the root `.dockerignore` is the only context filter; there are no subtree dockerignores.
 
 No-slash patterns (`.env`, `*.log`) match the context root only, unlike gitignore where they match at any depth — nested local files therefore need explicit `**/` patterns: `**/.env*` and key material (`**/*.pem`, `**/*.key`, `**/id_rsa*`, …) keep local secrets out of the context even though git (and prek's detect-private-key) never sees them, and the `**/*.local*` families drop local variant configs (`docker/Caddyfile.local`, `docker/docker-compose.local.yml`). A future build that needs an in-tree file matching these patterns must add a `!` exception in the same change.
+
+### Verified Inputs
+
+The s6-overlay tarballs are checked before use: the noarch tarball through `ADD --checksum`, the per-architecture tarball through `sha256sum -c`, each against a sha256 literal in `docker/Dockerfile`. A version bump that skips the literals fails the build. Caddy's binary is copied from its official image, `caddy:${CADDY_VERSION}-alpine`, named by a global `ARG` and pinned by tag. pnpm is the one input with no literal of its own: see [pnpm (Frontend)](#pnpm-frontend).
 
 ### Build Cache
 
@@ -116,7 +123,7 @@ The `VERSION` build-arg — baked into the Go binary via `-X main.version` and r
 - **Clean tree:** `git describe --tags --always`. Release images are CI builds from clean tag checkouts, so a release string is exactly the tag.
 - **Dirty tree:** `<describe>-dirty.<8 hex>` — a deterministic digest of the base commit plus the working-tree delta (the tracked diff and the contents of untracked non-ignored files). Two dirty builds of the same commit with different content compare unequal; rebuilding an identical tree reproduces the string. The deploy check therefore passes for a rebuilt image and fails when the checkout was edited after the build (MRFC 2026-09-03-dirty-tree-image-version-string).
 
-Version-resolution failure exits 2 (environment check failure). A repository without commits bakes `dev`.
+Version-resolution failure exits 2 (environment check failure). A repository without commits bakes `undefined` — the same word a build without the `VERSION` build-arg reports, the Dockerfile's `ARG VERSION` default.
 
 ### CLI Flags
 

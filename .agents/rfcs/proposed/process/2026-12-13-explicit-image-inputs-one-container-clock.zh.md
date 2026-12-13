@@ -10,58 +10,56 @@ Status: proposed
 
 `docker/Dockerfile` 编译后端、构建前端并组装运行时阶段，输入处于三种信任层级，无一被强制：
 
-- **版本串有默认值而不是失败。** 二进制版本（`-X main.version`，由 `/api/v1/version` 上报，被每次部署检查比对）来自 `VERSION` 构建参数，默认值为 `dev`。两个 compose 文件直接构建镜像且不传版本，这些镜像上报的版本串不指向任何东西。
-- **构建上下文是黑名单。** `.dockerignore` 列出要排除什么，其余一切随之进入构建器。没有任何机制能证明镜像只由预期输入构成。
+- **版本串默认了一个"构建种类"的词。** 二进制版本（`-X main.version`，由 `/api/v1/version` 上报，被每次部署检查比对）来自 `VERSION` 构建参数，默认值为 `dev`。`dev` 读起来像一张开发镜像，于是没人命名的镜像一眼看去像个正经构建。两个 compose 文件直接构建镜像且不传版本，这些镜像上报的就是这个词。
 - **抓取的产物未校验。** s6-overlay 压缩包经 `curl`/`ADD` 到达后直接解包；Caddy 的发布二进制经管道流进 `tar`。上游为两者都发布校验和，一个都没用上。pnpm 经 corepack 到达，而 Node 从 v25 起不再分发 corepack。
 - **镜像重新生成仓库已提交的产物。** `RUN go generate ./...` 在构建内重跑 Swagger、内嵌 CSS 与指标文档生成器。prek 钩子 `backend-generate-check` 已在每次提交与 CI 中运行同一命令，任何 diff 都判失败——镜像内的运行不构成检查；它静默修复漂移的树，于是镜像可能装进没有任何提交见过的产物。
-- **每个二进制都背着发布版无法服务的 API 规格。** `backend/docs/docs.go` 是 swag 生成的 Go 代码：它把整份 OpenAPI 规格持为字符串常量，并在 `init()` 中注册进 swag 的注册表。`cmd/server/main.go` 的 blank import 就是嵌入点。发布版以 `debug = false` 运行，该设置下永不注册 `/swagger` 路由——规格在发布二进制里是死重。
-- **初始化是旧式且无序的。** 启动工作放在 v2 兼容钩子 `cont-init.d/01-setup.sh`（把 `MARKPOST_TIMEZONE` 应用到 `/etc/localtime`；创建数据目录）。`go` 与 `caddy` 服务是原生 s6 longrun，与该钩子没有依赖边，因此可能在时钟软链与目录就绪之前启动。
-- **时钟有两个互不联动的旋钮。** `MARKPOST_TIMEZONE` 设定容器 OS 时区——进而决定 Caddy 的日志时间戳。`[db].timezone`（[DSN 契约](../../../../specs/backend/dsn.zh.md)）设定应用时钟：进程 `time.Local`、Postgres 会话时区、GORM 的 `NowFunc`。两者之间没有连接；quick-start compose 根本不转发 `MARKPOST_TIMEZONE`，ansible compose 模板两者都不传，于是没有任何部署路径能把两半设为同一个非 UTC 时区。
+- **容器自带一个时区。** `MARKPOST_TIMEZONE` 经初始化钩子里的软链设定容器 OS 时区；`[db].timezone`（[DSN 契约](../../../../specs/backend/dsn.zh.md)）设定应用时钟：进程 `time.Local`、Postgres 会话时区、GORM 的 `NowFunc`。两者之间没有连接；quick-start compose 根本不转发 `MARKPOST_TIMEZONE`，ansible compose 模板两者都不传，于是没有任何部署路径能把两半设为同一个非 UTC 时区。OS 时区不承担正确性——所有时间列都是 `timestamptz`，前端按浏览器时区渲染——它全部的作用只是 Caddy 与 s6 日志时间戳上的偏移。两者之下还藏着第三个环境源：DSN 自带 `timezone=` 时 `injectTimezone` 变成空操作，配置时区被静默旁路。
 
 ## 提案
 
-- **版本串是必填输入。** `ARG VERSION` 在 `docker/Dockerfile` 与 `mcp/Dockerfile` 中去掉 `dev` 默认值；go-build 阶段在编译前测试该变量，失败信息带上可直接重跑的 `--build-arg` 命令。每个调用方都传显式串：CI 传 git tag，`docker/build.py` 传其解析出的串，e2e 与本地验收 compose 在 `build.args` 里声明固定串（`e2e`、`local`）。无法命名自己版本的镜像不构建。
-- **构建上下文是允许清单，由门禁断言。** `.dockerignore` 反转为允许制：根级先排除一切，再重新纳入 `backend/`、`frontend/`、`mcp/` 与构建消费的 `docker/` 条目——`Dockerfile`、`Caddyfile`、`s6/` 与门禁自己的 Dockerfile。这些树内既有的嵌套排除（开发产物、本地数据、密钥形状文件）保留。新的 `docker/context-check.Dockerfile` 拷贝过滤后的上下文并断言：根级集合恰为允许清单；`docker/` 恰为其允许清单；任何位置不存在密钥形状文件（`.env*`、`*.pem`、`*.key`、`id_rsa*`、`id_ed25519*`）。一个按路径过滤的 CI 任务在每次相关变更上运行该构建。新增一个构建输入因此要在同一变更里做两处有意编辑——允许清单与门禁。
-- **已提交的生成产物就是构建输入。** `go generate` 离开 Dockerfile。新鲜度只有一个归属：对生成产物漂移的提交判失败的 prek 门禁。镜像只编译已提交的树。已提交的 `backend/docs/swagger.json` 仍是 API 工具导入的来源；它不需要进二进制才具权威性。
-- **发布二进制不携带内嵌 API 规格。** swagger 路由及其 swaggo 导入移到 `backend/cmd/server` 的一对 build tag 之后。无 tag 时，二进制导入生成的 docs 包并在 `debug = true` 下注册 `/swagger`。带 `-tags noswagger` 时，该包不被导入，任何 debug 设置下路由都不可能存在。Docker Hub 发布构建传 `EMBED_SWAGGER=false` 并带 tag 编译；`docker/build.py` 保持默认，本地与 dev registry 构建继续嵌入。每个 release 一种镜像形态：staging 继续验证与生产逐字节一致的产物。CI 的编译步骤同时构建两种变体，tag 对不会烂掉。
+- **没人提供版本时，版本串就说 `undefined`。** `docker/Dockerfile` 与 `mcp/Dockerfile` 的 `ARG VERSION` 默认值改为 `undefined`，其余无法命名版本的路径也说同一个词：`effectiveVersion()` 的最后兜底、`scripts/build_version.py` 对无提交仓库的兜底、`build.yml` 的兜底。构建依然不拒绝，任何调用方都不变——CI 传 git tag，`docker/build.py` 传其解析出的串，e2e 与本地验收 compose 继续不带 `build.args` 构建并上报 `undefined`。本地构建的 VCS 修订兜底（`dev-<revision>`）保留：它指向一个提交。无法命名自己版本的镜像用一个词说明这一点，读者不会把它误认成发布版或开发构建。
+- **已提交的生成产物就是构建输入。** `go generate` 离开 Dockerfile。新鲜度只有一个归属：对生成产物漂移的提交判失败的 prek 门禁。镜像只编译已提交的树。已提交的 `backend/docs/swagger.json` 仍是 API 工具导入的来源。
 - **构建不抓取任何未校验的东西。** Dockerfile 顶部的 `# syntax=docker/dockerfile:1` 启用 checksum 旗标。s6 noarch 压缩包移到 `ADD --checksum=sha256:<字面量>` 之后；arch 压缩包保留 `curl`，增加逐架构字面量并经 `sha256sum -c` 校验。字面量写在 Dockerfile 里，跳过它们的版本升级会让构建失败。Caddy 来自官方镜像——`COPY --from=caddy:<pin>-alpine /usr/bin/caddy /usr/bin/caddy`——以 registry 摘要完整性与逐平台解析取代下载；升级即改 tag。pnpm 同样来自 pnpm 官方镜像，tag 钉在 `packageManager` 的精确版本；corepack 从 `docker/Dockerfile` 与 `devops/frontend.Dockerfile` 一并离开。
-- **初始化是带显式顺序的 s6 原生 oneshot。** `01-setup.sh` 变为 `/etc/s6-overlay/scripts/setup`，由依赖 `base` 的 `s6-rc.d/setup` oneshot（`type: oneshot`，一行 `up` 调用脚本）执行；`go` 与 `caddy` 依赖 `setup`。依赖边就是全部保证：两个服务只在 `fix-attrs` 与 setup 脚本完成后启动，`cont-init.d/` 消失。`S6_KEEP_ENV=1` 保留——setup 脚本与服务读取 `MARKPOST_*` 配置靠的是它。
-- **每个部署一个时钟旋钮。** `db_timezone`（ansible 的共享变量）渲染进两半：`config.toml` 的 `[db].timezone`，以及 compose 环境的 `MARKPOST_TIMEZONE`。quick-start compose 转发 `MARKPOST_TIMEZONE`，让 README 记载的旋钮真正生效。后端内嵌时区数据库（`import _ "time/tzdata"`），`time.LoadLocation` 不再依赖基础镜像的 `tzdata` 包；运行时镜像保留 `tzdata` 安装以供 `/etc/localtime` 软链。启动时的 `timezone resolved` 日志行——进程时区、配置时区、会话时区——仍是漂移检查；此变更后没有任何部署配置能产生漂移。投递尝试统计里一句把日分桶说成 UTC 的陈旧注释（分桶跟随会话时区）在同一变更中修正。
+- **一个时区，容器自身没有。** 删除 `MARKPOST_TIMEZONE`，随之删除初始化钩子对 `/etc/localtime` 与 `/etc/timezone` 的写入，以及运行时镜像的 `tzdata` 包：容器 OS 时区恒为 UTC——惰性默认值，不是输入。后端内嵌时区数据库（`import _ "time/tzdata"`），`time.LoadLocation` 不再依赖基础镜像的 `tzdata` 包。`[db].timezone` 是系统里唯一的时区，契约不变：Postgres 会话时区、`time.Local`、GORM 的 `NowFunc` 仍跟随它，ansible 仍只把 `db_timezone` 渲染进 `config.toml`。quick-start compose、README 表格与 `.env.example` 各删掉 `MARKPOST_TIMEZONE` 一行。Caddy 与 s6 的时间戳是带显式偏移的 UTC；应用日志仍在配置时区。启动时的 `timezone resolved` 日志行——进程时区、配置时区、会话时区——仍是漂移检查，也仍能抓到唯一能让三者不一致的配置：自带 `timezone=` 的 DSN。
+- **初始化钩子随旋钮一起消失。** 时钟去掉之后，`cont-init.d/01-setup.sh` 只剩 `mkdir -p /app/data /app/data/logs`，而这已由镜像的 `RUN mkdir -p /app/data`、ansible 的 `app_dirs`、compose 的 bind mount 与 timberjack 自己的 `MkdirAll` 完成。`docker/s6/cont-init.d/` 消失，"服务可能在时钟软链与目录就绪之前启动"的竞态随之消失。`S6_KEEP_ENV=1` 保留——两个 longrun 读取 `MARKPOST_*` 配置靠的是它。投递尝试统计里一句把日分桶说成 UTC 的陈旧注释（分桶跟随会话时区）在同一变更中修正。
 
 ## 考虑过的替代方案
 
-**保留 `dev` 默认值，依赖调用方自觉。** CI 与 `docker/build.py` 已经传串；默认值只服务忘记传的构建，而版本不指向任何东西的镜像要到部署验证时才失败——发现它的最贵时机。构建期拒绝的代价只是带旗标重跑一次。
+**把版本串改成必填输入。** go-build 阶段可以在编译前测试该变量，失败信息带上可直接重跑的 `--build-arg` 命令，每个调用方都声明一个串：CI 传 git tag，`docker/build.py` 传其解析出的值，e2e 与本地验收 compose 传同样不指向任何东西的固定串。拒绝换不来一个词带不来的信号——部署检查本就会在任何未命名镜像上失败——却给每次随手一跑的裸 `docker build` 加了负担。
 
-**黑名单加测试，或逐指令 `COPY --exclude`。** 黑名单只能证明点名的文件被排除，漏掉的一律静默通过。`COPY --exclude` 把同一思路收窄到单条指令——未来每条 COPY、共用该上下文的每个 Dockerfile 都要重述一遍。默认排除反转了证明方向：上下文里的任何东西都是允许清单放行的，门禁把这一点变成可断言的检查。
+**保留 `dev` 默认值。** `dev` 命名的是一种构建，于是没人命名的镜像读起来像开发镜像，而不是缺失的输入。`undefined` 说的是实际发生的事。
 
 **把镜像内 `go generate` 留作防漂移保险。** 它不是保险：它从不因漂移失败，它修复漂移，恰好藏起门禁要暴露的东西。门禁才是诚实的机制；不带断言地复制它，加的是成本，减的是信号。
-
-**每个 release 出两种镜像变体，让 staging 保留规格。** staging 的职责是验证与生产逐字节一致的产物；变体线破坏该保证、发布矩阵翻倍，买到的是 staging 自己的 `debug = false` 本就不服务的 UI。API 探查从已提交的 `swagger.json` 继续可用。
 
 **`npm install -g corepack` 或 `npm install -g pnpm`。** 两者都把版本耦合留在 Node 镜像内，并给每次构建加一个全局安装步骤。pnpm 官方镜像把精确版本钉为 tag，自带 pnpm 官方 Docker 配方，构建期零安装。
 
 **Caddy 静态二进制加发布校验和与 Sigstore 验签。** 上游有文档化的步骤，但流水线要背上一次下载、一步校验与要维护的验签工具链；官方镜像经由 registry 摘要提供同等完整性，且构建期零抓取。
 
-**给服务加 `dependencies.d/base`，保留旧式钩子。** 仅依赖标记就能修掉顺序竞态而不动初始化风格——但镜像里要为一个脚本的工作量保留两套初始化机制，其中一套是兼容层。原生 oneshot 花同样的依赖边，还移走了这层。
+**在部署层把两个时区接上。** 一个 ansible 变量（`db_timezone`）同时渲染进 `config.toml` 与 compose 环境，quick-start compose 转发 `MARKPOST_TIMEZONE`，两半在 ansible 部署的地方就对齐了。它什么都没删：两套机制都留着，多出第三个变量与一次双渲染，而不经 ansible 的每条路径——e2e、本地验收、手写 compose——仍带着两个互不联动的旋钮。它治的是不一致，不是第二个源。
 
-**全 UTC：删除 `MARKPOST_TIMEZONE`。** 写死一个时区当然更简单，但它收回 `[db].timezone` 契约已向部署承诺的本地时钟选项，日志时间戳也不再对上运维者的挂钟。一个联动旋钮以每部署一个变量守住承诺。
+**从同一配置派生边缘的时区。** 初始化钩子或 `caddy` 的 run 脚本可以读 `MARKPOST_DB__TIMEZONE`，或由一个 CLI 子命令打印解析后的时区供 `TZ` 使用，让边缘时间戳也落在配置时区。镜像因此要背上一座 shell 到配置的桥，而它的唯一产物是一条日志流上看起来本地的偏移。
+
+**只钉会话时区，应用跑 UTC。** 去掉 `time.Local` 写入还能再少一个环境时区：`[db].timezone` 只触及 SQL 日分桶，每个 `time.Now()` 调用方、日志轮转时刻与 API 的偏移都是 UTC。这要改 `internal/infra/db.go` 钉的是什么、DSN 契约承诺什么、`db_test.go` 断言什么——那是另一份决策，不是镜像构建的决策。本 RFC 取属于镜像的那一半：容器没有时区。
+
+**彻底去掉时区：全部 UTC。** 连 `[db].timezone` 一并删除只剩一个写死的时区，但它收回 DSN 契约已向部署承诺的本地时钟选项——日分桶在任何地方都按 UTC 午夜切。
+
+**把初始化钩子迁成 s6 原生 oneshot。** 依赖边——`go` 与 `caddy` 依赖一个 `setup` oneshot——能在不动脚本内容的前提下关掉启动竞态。时钟旋钮去掉之后脚本已无事可做，于是这次迁移会为一个镜像、部署与日志器都已完成的 `mkdir` 保留一套初始化机制，其中一套还是兼容层。
 
 ## 验收标准
 
-- 不带 `VERSION` 的 `docker build` 在 go-build 阶段失败，报错点名该构建参数；每个调用方——CI、`docker/build.py`、e2e compose、验收 compose——都以显式串构建。
-- context 门禁在合并树上通过；根级出现杂散文件或上下文任何位置出现密钥形状文件都判失败。
+- 不带 `VERSION` 构建的镜像在 `/api/v1/version` 上报 `undefined`；CI 与 `docker/build.py` 的构建上报各自解析出的串；无提交的仓库烤进 `undefined`；没有任何调用方新增 `--build-arg`。
 - 镜像构建期间不运行任何生成命令。
-- 发布构建即使 `MARKPOST_DEBUG=true` 也对 `/swagger/*` 返回 404；dev registry 构建在 `debug = true` 下可服务 UI；两种构建的 `backend/docs/swagger.json` 完全一致。
 - 被篡改的校验字面量或 s6 发布 URL 使镜像构建失败。
-- `MARKPOST_TIMEZONE=Asia/Shanghai` 时：启动日志显示 setup oneshot 先于 `go` 与 `caddy` 启动完成；`/etc/localtime` 解析到 Asia/Shanghai；Caddy 日志时间戳带 +08:00；`timezone resolved` 行报告进程、配置与会话同一时区。
-- ansible 部署把同一个 `db_timezone` 值渲染进 `config.toml` 与 compose 环境两处。
+- `[db].timezone = Asia/Shanghai` 时：`timezone resolved` 行报告进程、配置与会话同一时区；应用日志时间戳带 +08:00；Caddy 日志时间戳带 +00:00。
+- 镜像不含 `tzdata` 包，也不含 `docker/s6/cont-init.d/`；容器启动时没有任何初始化脚本输出。
+- ansible 部署把 `db_timezone` 渲染进 `config.toml`，且不向容器传任何时区变量；quick-start compose、README 表格与 `.env.example` 不再出现 `MARKPOST_TIMEZONE`。
 
 ## 风险
 
-- 每个新构建输入——例如 [Caddyfile 路由核心提案](2026-12-13-caddyfile-core-and-config-drift-gates.zh.md)要烘焙进镜像的 `docker/caddy/core`——都要在同一变更里有意地同时改允许清单与门禁。这层摩擦就是设计本身：门禁的失败是机制在起作用。
 - `ADD --checksum` 校验的是 GitHub release 重定向之后落下的字节，并把 HTTP 错误报成摘要失配，瞬时 403 会以校验失败而非其本来面目出现。
 - pnpm 镜像 tag 必须对 `packageManager` 的精确版本存在；一旦上游停止发布该版本，回退方案是显式的 `npm install -g pnpm@<version>` 步骤，重新引入本决策移除的安装。
-- `noswagger` 变体是第二种编译形态：CI 会编译它，但单元测试与 linter 跑默认变体，tag 对的破损在编译期而非测试期暴露。
-- 发布镜像永久不携带内嵌规格；要重新服务 UI 需以默认嵌入设置重建——重新引入条件记录于此。
-- 部署把旋钮切到非 UTC 时，两条日志管线同时偏移；跨越切换的日志会呈现边界。
-- CI workflow 的改动（context 门禁任务、`EMBED_SWAGGER` 构建参数）属于先问的表面；本 RFC 即所问。
+- 运行时镜像不再携带时区数据库：将来进入镜像的二进制若调用 `time.LoadLocation` 而不内嵌 `time/tzdata`，将解析不到任何时区并退回 UTC。后端已内嵌；下一个加入镜像的二进制也必须如此。
+- `[db].timezone` 非 UTC 的部署会在一个容器里读到两种偏移——应用日志在配置时区，Caddy 访问日志在 UTC。两者都显式且可比；代价是关联两条流时要做一次换算。
+- 边缘时间戳不再能落到部署的本地时区：做这件事的旋钮被删了，仍设置 `MARKPOST_TIMEZONE` 的 quick-start `.env` 只剩一个惰性变量。回头路是在容器内从 `[db].timezone` 派生 `TZ`。
+- 部署把 `[db].timezone` 切到非 UTC 时，应用日志、日志轮转时刻与日分桶同时偏移；跨越切换的日志会呈现边界。
+- 镜像改动与 `build.yml` 的一行兜底属于先问的表面（Docker 镜像、CI workflow）；本 RFC 即所问。

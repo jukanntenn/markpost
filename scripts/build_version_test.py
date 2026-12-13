@@ -62,16 +62,16 @@ class BuildVersionTests(unittest.TestCase):
     def test_clean_tree_is_bare_describe(self):
         self.assertEqual(version(self.repo), "v0.0.1")
 
-    def test_repo_without_commits_yields_dev(self):
+    def test_repo_without_commits_yields_undefined(self):
         repo = Path(tempfile.mkdtemp())
         self.addCleanup(self._rm, repo)
         git(repo, "init", "-q")
-        self.assertEqual(version(repo), "dev")
+        self.assertEqual(version(repo), "undefined")
 
-    def test_directory_outside_git_yields_dev(self):
+    def test_directory_outside_git_yields_undefined(self):
         repo = Path(tempfile.mkdtemp())
         self.addCleanup(self._rm, repo)
-        self.assertEqual(version(repo), "dev")
+        self.assertEqual(version(repo), "undefined")
 
     def test_dirty_tracked_file_gets_deterministic_digest(self):
         self.write("README.md", "changed\n")

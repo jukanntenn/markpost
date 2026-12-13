@@ -18,7 +18,7 @@ Environment requirements (not auto-resolved):
   - Active buildx builder supporting target platforms
   - QEMU binfmt registered for foreign architectures (cross-platform builds)
   - Git repository with at least one commit (version-string resolution via
-    scripts/build_version.py; a repository without commits bakes "dev")
+    scripts/build_version.py; a repository without commits bakes "undefined")
 
 Exit codes:
   0 - Success
@@ -314,7 +314,7 @@ def main():
 
     # Resolve the version string baked into the Go binary via the shared
     # computation (scripts/build_version.py — the deploy playbook's dev check
-    # calls the same script, so both sides must agree byte-for-byte). "dev"
+    # calls the same script, so both sides must agree byte-for-byte). "undefined"
     # for a repository without commits stays the script's own fallback; any
     # other failure stops the build rather than baking an ambiguous string.
     version_script = os.path.join(project_root, "scripts", "build_version.py")

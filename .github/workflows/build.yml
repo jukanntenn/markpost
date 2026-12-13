@@ -49,9 +49,9 @@ jobs:
         # CGO disabled: markpost has no C dependencies (sqlite was removed),
         # so this yields a static binary and simplifies cross-compilation.
         # Version is injected from git describe (CI checkout has .git), falling
-        # back to "dev" when there are no tags yet.
+        # back to "undefined" when the checkout has no commit to describe.
         run: |
-          VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo dev)
+          VERSION=$(git describe --tags --always --dirty 2>/dev/null || echo undefined)
           CGO_ENABLED=0 go build -ldflags="-w -s -X main.version=${VERSION}" -o markpost ./cmd/server
       - name: Compile all packages
         working-directory: backend

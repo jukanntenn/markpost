@@ -23,9 +23,10 @@ The digest sees what git sees: files ignored by git stay out even when
 not digested (the submodule pointer change is). Determinism is required only
 per checkout, which is what the deploy check compares.
 
-No git repository, or one without commits, yields "dev" — build.py's historic
-fallback. Any git failure after describe succeeds is fatal (exit 1): content
-identity cannot be verified, and guessing would bake an ambiguous string.
+No git repository, or one without commits, yields "undefined" — the word every
+path that cannot name a version reports. Any git failure after describe succeeds
+is fatal (exit 1): content identity cannot be verified, and guessing would bake
+an ambiguous string.
 """
 from __future__ import annotations
 
@@ -74,10 +75,10 @@ def version_string(repo: Path) -> str:
     try:
         base = _git(repo, "describe", "--tags", "--always").strip()
     except (VersionError, FileNotFoundError):
-        # Not a git repository, or no commits yet: build.py's historic fallback.
-        return "dev"
+        # Not a git repository, or no commits yet: nobody named a version.
+        return "undefined"
     if not base:
-        return "dev"
+        return "undefined"
 
     head = _git(repo, "rev-parse", "HEAD").strip()
     status = _git(

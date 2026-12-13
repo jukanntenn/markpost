@@ -49,7 +49,7 @@ func New(ctx context.Context, opts Options) (*mcp.Server, error) {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    "markpost-mcp",
 		Title:   "Markpost MCP Server",
-		Version: orDefault(cfg.Version, "dev"),
+		Version: orDefault(cfg.Version, "undefined"),
 	}, nil)
 	if err := tools.RegisterEnabled(s, client, names, cfg.ReadOnly); err != nil {
 		return nil, err

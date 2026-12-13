@@ -72,19 +72,27 @@ var version = ""
 
 // effectiveVersion returns the build version: the ldflags-injected value when
 // set (Docker builds), otherwise the short VCS revision embedded by the Go
-// toolchain (local builds), finally "dev" as a last resort.
+// toolchain (local builds), finally "undefined" as a last resort.
 func effectiveVersion() string {
-	if version != "" {
-		return version
+	info, _ := debug.ReadBuildInfo()
+	return versionFrom(version, info)
+}
+
+// versionFrom resolves the version over an injected string and a build info.
+// The arguments keep the fallbacks testable: a test binary's own build info
+// carries the checkout's VCS revision.
+func versionFrom(injected string, info *debug.BuildInfo) string {
+	if injected != "" {
+		return injected
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
+	if info != nil {
 		for _, s := range info.Settings {
 			if s.Key == "vcs.revision" && len(s.Value) >= 8 {
 				return "dev-" + s.Value[:8]
 			}
 		}
 	}
-	return "dev"
+	return "undefined"
 }
 
 // UseCors configures CORS middleware for the gin router.

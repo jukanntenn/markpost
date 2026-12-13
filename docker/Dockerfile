@@ -2,8 +2,8 @@ FROM golang:1.26-alpine AS go-build
 
 # VERSION is the version string baked into the binary via -ldflags -X.
 # Passed by build.py (git describe) or docker-publish.yml (git tag);
-# defaults to "dev" for bare `docker build`.
-ARG VERSION=dev
+# defaults to "undefined" for bare `docker build`.
+ARG VERSION=undefined
 
 WORKDIR /app
 

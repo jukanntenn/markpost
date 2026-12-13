@@ -12,7 +12,7 @@ Status: implemented
 
 - **版本串曾默认了一个"构建种类"的词。** 二进制版本（`-X main.version`，由 `/api/v1/version` 上报，被每次部署检查比对）来自 `VERSION` 构建参数，其默认值为 `dev`。`dev` 读起来像一张开发镜像，于是没人命名的镜像一眼看去像个正经构建。两个 compose 文件直接构建镜像且不传版本，这些镜像上报的就是这个词。
 - **抓取的产物未经校验。** s6-overlay 压缩包经 `curl`/`ADD` 到达后直接解包；Caddy 的发布二进制经管道流进 `tar`。上游为两者都发布校验和，一个都没用上。pnpm 经 corepack 到达，而 Node 从 v25 起不再分发 corepack。
-- **镜像曾重新生成仓库已提交的产物。** `RUN go generate ./...` 在构建内重跑 Swagger、内嵌 CSS 与指标文档生成器。prek 钩子 `backend-generate-check` 已在每次提交与 CI 中运行同一命令，任何 diff 都判失败——镜像内的运行不构成检查；它静默修复漂移的树，于是镜像可能装进没有任何提交见过的产物。
+- **镜像曾重新生成仓库已提交的产物。** `RUN go generate ./...` 在构建内重跑各生成器，而 prek 钩子 `backend-generate-check` 已在每次提交与 CI 中运行同一命令，任何 diff 都判失败。镜像内的运行不构成检查：它静默修复漂移的树，于是镜像可能装进没有任何提交见过的产物。指标文档生成器落到 `backend/tools/` 之后——那是 `.dockerignore` 挡在上下文之外的路径——这次运行直接让构建失败（`stat /app/tools/metricsdoc: directory not found`）。
 - **容器曾自带一个时区。** `MARKPOST_TIMEZONE` 经初始化钩子里的软链设定容器 OS 时区；`[db].timezone`（[DSN 契约](../../../../specs/backend/dsn.zh.md)）设定应用时钟：进程 `time.Local`、Postgres 会话时区、GORM 的 `NowFunc`。两者之间没有连接；quick-start compose 从不转发 `MARKPOST_TIMEZONE`，ansible compose 模板两者都不传，于是没有任何部署路径能把两半设为同一个非 UTC 时区。OS 时区不承担正确性——所有时间列都是 `timestamptz`，前端按浏览器时区渲染——它全部的作用只是 Caddy 与 s6 日志时间戳上的偏移。两者之下还藏着第三个环境源：DSN 自带 `timezone=` 时 `injectTimezone` 变成空操作，配置时区被静默旁路。
 
 ## 决策
@@ -47,7 +47,7 @@ pnpm 是唯一不取自其官方镜像的输入；这是提案的修正之处。
 
 [`TestVersionFrom`](../../../../backend/cmd/server/main_test.go) 钉住后端的解析顺序——注入的串，其次短 VCS 修订，最后 `undefined`；`scripts/build_version_test.py` 钉住无提交仓库与 git 之外的目录都得 `undefined`。在 `internal/infra` 中，`TestNew_PinsSessionTimezoneAndNowFunc` 经生产路径以非 UTC 时区打开连接池，`TestNew_DailyBucketsFollowSessionTimezone` 钉住"一天"是会话时区的日历日。
 
-在构建出的镜像上，不带 `VERSION` 构建时 `markpost version` 与 `/api/v1/version` 都上报 `undefined`；`apk info tzdata` 找不到该包，`/etc/cont-init.d` 不存在，容器启动不打印任何初始化脚本输出。以 `[db].timezone = "Asia/Shanghai"`——镜像不携带其数据库的时区——启动，应用正常起来，`timezone resolved` 行的进程时区读作 `CST`，配置时区与会话时区都是 `Asia/Shanghai`，应用日志每个时间戳都带 `+08:00`。Caddy 的 console 格式按容器的 UTC 记时间戳，不打印偏移量——应用时钟读作 `19:51` 时处理的请求，记为 `11:51:22`。应用自行创建 `/app/data/logs`，既没有 bind mount，也没有初始化钩子。
+在构建出的镜像上（从仓库根构建，根 `.dockerignore` 是唯一的上下文过滤器），不带 `VERSION` 构建时 `markpost version` 与 `/api/v1/version` 都上报 `undefined`；`apk info tzdata` 找不到该包，`/etc/cont-init.d` 不存在，容器启动不打印任何初始化脚本输出。以 `[db].timezone = "Asia/Shanghai"`——镜像不携带其数据库的时区——启动，应用正常起来，`timezone resolved` 行的进程时区读作 `CST`，配置时区与会话时区都是 `Asia/Shanghai`，应用日志每个时间戳都带 `+08:00`。Caddy 的 console 格式按容器的 UTC 记时间戳，不打印偏移量——应用时钟读作 `19:51` 时处理的请求，记为 `11:51:22`。应用自行创建 `/app/data/logs`，既没有 bind mount，也没有初始化钩子。
 
 每条失败路径都构建过：篡改 noarch 字面量使 `ADD --checksum` 以 `digest mismatch` 失败；篡改 arch 字面量使 `sha256sum -c` 以 `FAILED` 失败；把版本升到 3.2.1.0 而不动字面量，在 arch 压缩包上失败；指向不存在发布的版本号，在 arch 压缩包的 `404` 上失败。在冷缓存的构建器上，缺失的发布版本同样使 noarch 的 `ADD` 本身失败：`digest mismatch`，对照的是它抓到的错误页面的哈希。
 
@@ -79,7 +79,7 @@ pnpm 是唯一不取自其官方镜像的输入；这是提案的修正之处。
 
 ## 后果
 
-这一决策换来的是：无法命名自己版本的镜像如实说明；每个 s6 字节都对照一个缺失即构建失败的字面量校验，Caddy 经 registry 摘要到达；镜像只编译已提交的树；系统只有一个时区，容器自身没有。
+这一决策换来的是：无法命名自己版本的镜像如实说明；每个 s6 字节都对照一个缺失即构建失败的字面量校验，Caddy 经 registry 摘要到达；镜像只编译已提交的树，并且从仓库根即可构建，不再有伸手到上下文之外的步骤；系统只有一个时区，容器自身没有。
 
 代价与遗留：
 

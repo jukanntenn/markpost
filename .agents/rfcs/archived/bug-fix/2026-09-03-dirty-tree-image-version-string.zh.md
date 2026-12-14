@@ -1,6 +1,7 @@
 # RFC: Content-sensitive version strings for dirty-tree image builds
 
 Status: implemented
+Archived: 2026-12-13
 
 [English](2026-09-03-dirty-tree-image-version-string.md) | 中文
 

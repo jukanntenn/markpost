@@ -101,22 +101,27 @@ The script does **not** modify the environment. If requirements are not met, it 
 
 The following checks run before any build starts:
 
-| Check                                     | Command                                | Failure |
-| ----------------------------------------- | -------------------------------------- | ------- |
-| Docker daemon running                     | `docker info`                          | Exit 2  |
-| buildx plugin available                   | `docker buildx version`                | Exit 2  |
-| Builder supports target platforms         | `docker buildx inspect`                | Exit 2  |
-| QEMU registered for foreign architectures | `/proc/sys/fs/binfmt_misc/qemu-<arch>` | Exit 2  |
-| Version string resolvable                 | `scripts/build_version.py`             | Exit 2  |
+| Check                                     | Command                                           | Failure |
+| ----------------------------------------- | ------------------------------------------------- | ------- |
+| Docker daemon running                     | `docker info`                                     | Exit 2  |
+| buildx plugin available                   | `docker buildx version`                           | Exit 2  |
+| Builder supports target platforms         | `docker buildx inspect`                           | Exit 2  |
+| QEMU registered for foreign architectures | `/proc/sys/fs/binfmt_misc/qemu-<arch>`            | Exit 2  |
+| Version string resolvable                 | `git describe --tags --always`                    | Exit 2  |
+| Working tree clean                        | `git status --porcelain=v1 --untracked-files=all` | Exit 2  |
 
 ### Version String
 
-The `VERSION` build-arg — baked into the Go binary via `-X main.version` and reported at `/api/v1/version` — is computed by `scripts/build_version.py`, the single home shared with the deploy playbook's dev version check (`devops/ansible/deploy.yml`):
+The `VERSION` build-arg — baked into the Go binary via `-X main.version` and reported at `/api/v1/version` — is the verbatim output of one command, run at the repository root:
 
-- **Clean tree:** `git describe --tags --always`. Release images are CI builds from clean tag checkouts, so a release string is exactly the tag.
-- **Dirty tree:** `<describe>-dirty.<8 hex>` — a deterministic digest of the base commit plus the working-tree delta (the tracked diff and the contents of untracked non-ignored files). Two dirty builds of the same commit with different content compare unequal; rebuilding an identical tree reproduces the string. The deploy check therefore passes for a rebuilt image and fails when the checkout was edited after the build (MRFC 2026-09-03-dirty-tree-image-version-string).
+```bash
+git describe --tags --always
+```
 
-Version-resolution failure exits 2 (environment check failure). A repository without commits bakes `dev`.
+That command is the whole shared contract: `docker/build.py` runs it at build time, and the deploy playbook's dev version check (`devops/ansible/deploy.yml`) runs the same command on the deploying checkout — no shared script exists. The output is the tag name when HEAD is on a tag, `<tag>-<count>-g<hash>` after a tag, or the abbreviated commit hash in a repository with no tags yet, so pre-release dev builds each carry a distinct identity.
+
+- **Clean trees only.** The build refuses when `git status --porcelain=v1 --untracked-files=all` prints anything, and the refusal includes the status lines naming the files in the way; committing or stashing restores the build. The version command runs before this check, so a directory that is not a repository, or a repository with no commits, fails with `git describe`'s own error — a build whose origin cannot be named is not built, and there is no fallback string.
+- **The deploy side checks the version, not the tree.** The expected value depends only on the commit, so local edits on the deploying checkout after the build change nothing: the image contains the committed state, and a passing check is the correct result. Staging and production keep comparing against their pinned tag (MRFC 2026-12-13-clean-tree-version-strings).
 
 ### CLI Flags
 
@@ -132,12 +137,12 @@ Version-resolution failure exits 2 (environment check failure). A repository wit
 
 ### Exit Codes
 
-| Code | Meaning                                                                           |
-| ---- | --------------------------------------------------------------------------------- |
-| 0    | Success                                                                           |
-| 1    | Build failure (buildx command failed)                                             |
-| 2    | Environment check failure (missing tool, unregistered QEMU, unsupported platform) |
-| 3    | Invalid arguments (conflicting flags, unknown platform)                           |
+| Code | Meaning                                                                                                             |
+| ---- | ------------------------------------------------------------------------------------------------------------------- |
+| 0    | Success                                                                                                             |
+| 1    | Build failure (buildx command failed)                                                                               |
+| 2    | Environment check failure (missing tool, unregistered QEMU, unsupported platform, version unresolvable, dirty tree) |
+| 3    | Invalid arguments (conflicting flags, unknown platform)                                                             |
 
 ### Error Output Format
 

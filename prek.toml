@@ -79,16 +79,6 @@ entry = "python3 scripts/prek_patch_audit_test.py"
 files = "^scripts/prek_patch_audit"
 pass_filenames = false
 
-# Same pattern for the shared image version-string computation (called by
-# docker/build.py and the deploy playbook's dev check).
-[[repos.hooks]]
-id = "build-version-tests"
-name = "build version unit tests"
-language = "system"
-entry = "python3 scripts/build_version_test.py"
-files = "^scripts/build_version"
-pass_filenames = false
-
 # Same pattern for markpost's Grafana files: the static check of
 # scripts/check_grafana_files.py, against the repo's own tree and against one
 # defect at a time. (The smoke — a throwaway Grafana of the platform's image —

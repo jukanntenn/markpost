@@ -1,0 +1,15 @@
+# {{ ansible_managed }}
+# markpost Caddyfile (dev / staging).
+#
+# Plain HTTP: the published host port is served directly, without TLS. Routing
+# comes from the baked core exactly as the image default does.
+# Internal layout: Caddy :2053, Go backend 127.0.0.1:7330.
+{
+	auto_https off
+}
+
+import core
+
+:2053 {
+	import markpost_site backend markpost_static
+}

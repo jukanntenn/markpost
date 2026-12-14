@@ -12,11 +12,16 @@ TOML/YAML. Nothing caught it until a deploy failed.
 
 Every conditional branch is rendered, because the damage only shows up on one
 side of an `{% if %}`.
+
+The rendered compose additionally goes through `docker compose config -q`: the
+engine's schema and interpolation checks are the part parsing cannot make.
 """
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 
@@ -243,6 +248,26 @@ CHECKS = {
     "markpost-heartbeat.conf.j2": (parse_ini, check_heartbeat_conf),
     "pgbackrest.conf.j2": (parse_ini, check_pgbackrest_conf),
 }
+# Templates whose render the compose engine must also accept.
+ENGINE_CHECKED = {"docker-compose.yml.j2"}
+
+
+def engine_accepts(rendered: str, fail) -> None:
+    """`docker compose config -q` on a rendered compose file, read from stdin."""
+    if shutil.which("docker") is None:
+        print("[ansible-templates] docker unavailable, skipping the compose engine check", file=sys.stderr)
+        # A local run without docker skips; CI must not pass on a skipped check.
+        if os.environ.get("CI"):
+            fail("CI requires docker for the compose engine check")
+        return
+    result = subprocess.run(
+        ["docker", "compose", "-f", "-", "config", "--quiet"],
+        input=rendered,
+        capture_output=True,
+        text=True,
+    )
+    if result.returncode:
+        fail(f"rendered compose rejected by `docker compose config`: {result.stderr.strip()}")
 
 
 def main() -> int:
@@ -280,6 +305,8 @@ def main() -> int:
                 fail(f"rendered output does not parse: {exc}")
                 continue
             check(doc, BASE_VARS | overrides, fail)
+            if path.name in ENGINE_CHECKED:
+                engine_accepts(rendered, fail)
 
     if failures:
         print("ERROR: ansible template render check failed", file=sys.stderr)

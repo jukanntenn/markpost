@@ -49,30 +49,30 @@ In production, visitors connect to Cloudflare on the standard HTTPS port 443 (`h
 
 ## TLS strategy
 
-| Environment      | TLS profile | Mechanism                                               |
-| ---------------- | ----------- | ------------------------------------------------------- |
-| e2e / acceptance | `internal`  | Caddy `tls internal` (self-signed CA, baked into image) |
-| dev / staging    | `http`      | `auto_https off`, plain HTTP                            |
-| production       | `origin`    | Cloudflare Origin CA cert (`/app/certs/origin.pem`)     |
+| Environment      | TLS profile | Mechanism                                                                                                                              |
+| ---------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------- |
+| e2e / acceptance | `internal`  | Caddy `tls internal` (internal CA, generated at first start)                                                                           |
+| dev / staging    | `http`      | `auto_https off`, plain HTTP                                                                                                           |
+| production       | `http`      | Container plain HTTP, published loopback-only (`127.0.0.1:8080:2053`); TLS terminates on the host Caddy gateway (Cloudflare Origin CA) |
 
 ---
 
 ## 1. Local acceptance verification
 
-The acceptance compose (`docker/docker-compose.yml`) mirrors the production topology (Caddy + Go + Postgres over Unix socket) but builds from local source and uses Caddy's internal CA for self-signed TLS. It stores **no persistent data** — like the e2e suite, the app data dir and Postgres data live entirely in the ephemeral containers.
+The acceptance compose (`docker/docker-compose.local.yml`) mirrors the production topology (Caddy + Go + Postgres over Unix socket) but builds from local source and uses Caddy's internal CA for self-signed TLS. It stores **no persistent data** — like the e2e suite, the app data dir and Postgres data live entirely in the ephemeral containers.
 
 ```bash
 # From the repo root:
-docker compose -f docker/docker-compose.yml up -d --build
+docker compose -f docker/docker-compose.local.yml up -d --build
 
 # Verify (self-signed cert, so -k):
 curl -k https://localhost:2053/api/v1/health
 
 # Tear down (no named data volumes to worry about):
-docker compose -f docker/docker-compose.yml down
+docker compose -f docker/docker-compose.local.yml down -v
 ```
 
-The config is read from `.local/config.acceptance.toml` (gitignored, per-developer).
+The config is read from `docker/config.local.toml` (gitignored, per-developer).
 
 ## 2. Dev (fn @ 192.168.5.200)
 
@@ -87,7 +87,7 @@ python3 docker/build.py --push
 ansible-playbook devops/ansible/deploy.yml          # dev (fn) is the default target
 ```
 
-The playbook ends with a post-deploy verification (see §5): it polls `/api/v1/health` through the public URL and checks `/api/v1/version` against the deploying checkout's computed version string (`scripts/build_version.py`) — a mismatch means the container is still running the old image.
+The playbook ends with a post-deploy verification (see §5): it polls `/api/v1/health` through the public URL and checks `/api/v1/version` against the deploying checkout's `git describe --tags --always` output — a mismatch means the container is still running the old image.
 
 ### Schema updates
 
@@ -231,11 +231,11 @@ devops/ansible/
   host_vars/
     fn.yml / oect.yml / ttyo.yml
   templates/
-    docker-compose.yml.j2      # single, conditional certs mount + host port
+    docker-compose.yml.j2      # single, conditional archival tier + host port
     config.toml.j2             # single, full section set
-    Caddyfile.dev              # static HTTP Caddyfile (dev)
-    Caddyfile.staging          # static HTTP Caddyfile (staging)
-    Caddyfile.production.j2    # Origin CA + cloudflare_cidrs (production)
+    Caddyfile.plain            # wrapper importing the baked core, plain HTTP (dev + staging)
+    Caddyfile.production.j2    # wrapper importing the baked core; XFF-aware backend + CDN cache variant (production)
+    markpost.caddy.j2          # host Caddy gateway site block (production)
 ```
 
 ### Commands
@@ -248,15 +248,15 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 ### Environment variable matrix
 
-| Variable           | dev                                                  | staging                          | production                     |
-| ------------------ | ---------------------------------------------------- | -------------------------------- | ------------------------------ |
-| `image`            | `192.168.5.50:5000/markpost:main`                    | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>` |
-| `expected_version` | `scripts/build_version.py` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`             |
-| `host_port`        | `8089`                                               | `8089`                           | `2053`                         |
-| `tls_profile`      | `http`                                               | `http` (tunnel terminates HTTPS) | `origin` (CF Full strict)      |
-| `public_url`       | `http://192.168.5.200:8089`                          | `https://markpost.bytehome.fun`  | `https://markpost.cc`          |
-| `debug`            | `true`                                               | `false`                          | `false`                        |
-| `cloudflare_cidrs` | _(unset)_                                            | _(unset)_                        | CF CIDR list                   |
+| Variable           | dev                                                      | staging                          | production                                 |
+| ------------------ | -------------------------------------------------------- | -------------------------------- | ------------------------------------------ |
+| `image`            | `192.168.5.200:5001/markpost:main`                       | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>`             |
+| `expected_version` | `git describe --tags --always` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`                         |
+| `host_port`        | `8089`                                                   | `8089`                           | `8080`                                     |
+| `tls_profile`      | `http`                                                   | `http` (tunnel terminates HTTPS) | `http` (host Caddy gateway terminates TLS) |
+| `public_url`       | `http://192.168.5.200:8089`                              | `https://markpost.bytehome.fun`  | `https://markpost.cc`                      |
+| `debug`            | `true`                                                   | `false`                          | `false`                                    |
+| `cloudflare_cidrs` | _(unset)_                                                | _(unset)_                        | CF CIDR list                               |
 
 staging and production pin the same version (`markpost_version` in their group_vars): staging is the promotion gate, so the artifact validated there must be byte-identical to what production runs.
 
@@ -265,7 +265,7 @@ staging and production pin the same version (`markpost_version` in their group_v
 The playbook's final task runs `scripts/check_deploy.py` from the controller:
 
 1. Polls `{public_url}/api/v1/health` until `{"status": "ok"}` (5s interval, 120s timeout) — through the path real visitors use (LAN for dev, tunnel for staging, Cloudflare edge for production), so a broken port/Caddy/edge path fails the deploy even though the container itself is healthy.
-2. Compares `{public_url}/api/v1/version` against the expected version: the deploying checkout's `scripts/build_version.py` output for dev (`main`-tag deploys), or the pinned git tag for staging/production. This catches a container that is up but still running the previous image.
+2. Compares `{public_url}/api/v1/version` against the expected version: the deploying checkout's `git describe --tags --always` output for dev (`main`-tag deploys), or the pinned git tag for staging/production. This catches a container that is up but still running the previous image.
 
 On failure, check `docker compose logs markpost` on the host. There is no automatic rollback — migrations have usually already run by the time the app is up, so the recovery path is fix-forward and redeploy.
 
@@ -312,15 +312,15 @@ docker compose logs -f markpost    # Caddy + Go (s6 merges both to stdout)
 
 ## 7. Image tag semantics
 
-| Tag          | Registry            | Points at                                              | Moved by                               |
-| ------------ | ------------------- | ------------------------------------------------------ | -------------------------------------- |
-| `main`       | `192.168.5.50:5000` | whatever `docker/build.py` last built from a workspace | local `python3 docker/build.py --push` |
-| `X.Y.Z`      | Docker Hub          | git tag `vX.Y.Z` (stable release)                      | `docker-publish.yml` on tag push       |
-| `X.Y.Z-rc.N` | Docker Hub          | git tag `vX.Y.Z-rc.N` (prerelease)                     | `docker-publish.yml` on tag push       |
-| `latest`     | Docker Hub          | the newest **stable** release (never a prerelease)     | `docker-publish.yml`, stable only      |
+| Tag          | Registry             | Points at                                              | Moved by                               |
+| ------------ | -------------------- | ------------------------------------------------------ | -------------------------------------- |
+| `main`       | `192.168.5.200:5001` | whatever `docker/build.py` last built from a workspace | local `python3 docker/build.py --push` |
+| `X.Y.Z`      | Docker Hub           | git tag `vX.Y.Z` (stable release)                      | `docker-publish.yml` on tag push       |
+| `X.Y.Z-rc.N` | Docker Hub           | git tag `vX.Y.Z-rc.N` (prerelease)                     | `docker-publish.yml` on tag push       |
+| `latest`     | Docker Hub           | the newest **stable** release (never a prerelease)     | `docker-publish.yml`, stable only      |
 
 - Git tags follow SemVer 2.0.0: `v0.1.3` stable, `v0.1.3-rc.1` prerelease (the hyphen is required — `v0.1.3rc1` is invalid semver and breaks every semver-aware tool). Docker tags strip the leading `v`.
 - A release is stable iff the git tag matches `^v\d+\.\d+\.\d+$` exactly — one rule, shared verbatim by `docker-publish.yml` (latest gating) and `release.yml` (prerelease / make_latest flags).
 - Docker Hub tags published before the format switch (`v0.1.0` … `v0.2.0-rc.3`, with the `v`) remain as-is; new releases use the no-`v` form.
 - `main` never leaves the internal registry, and CI never builds it — it is purely the local-build rolling tag that dev (fn) tracks.
-- Local multi-arch builds (`docker/build.py --push --all-platforms`) go through buildx + QEMU; the release workflow instead builds each platform natively (amd64 on x86 runners, arm64 on the GitHub arm runner) and merges manifests — no emulation, no registry cache.
+- Local builds (`docker/build.py`) produce a single-platform image for the build host (amd64); multi-architecture manifests come only from the release workflow, which builds each platform natively (amd64 on x86 runners, arm64 on the GitHub arm runner) and merges manifests — no emulation, no registry cache.

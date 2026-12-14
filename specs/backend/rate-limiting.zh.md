@@ -36,7 +36,7 @@
 
 SaaS 拓扑中的全部流量走一条路径：`Client → Cloudflare → 宿主 Caddy 网关 → 容器 Caddy → Go`。Cloudflare 在回源时设置 `CF-Connecting-IP`（真实客户端 IP）与它自己的 `X-Forwarded-For` 链；源站防火墙在 443 上锁定到 Cloudflare 的 CIDR，容器端口仅回环发布（见 [`cloudflare.zh.md`](./cloudflare.zh.md) _源站防护_）。客户端 IP 恢复是一个单值接力，落在互相对齐的信任锚上 —— Cloudflare 边缘对该头的断言、宿主防火墙的 CIDR 白名单、以及仅回环的端口发布：
 
-**Caddy 层。** `CF-Connecting-IP` 经宿主网关原样透传（不是 hop-by-hop 头），容器 `Caddyfile.production.j2` 的每个 `reverse_proxy` 都带 `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}`。Caddy 在其默认转发头处理**之后**应用用户头操作，因此交付给 Go 的 `X-Forwarded-For` 恒为单个 `CF-Connecting-IP` 值：Cloudflare 在边缘覆写访客提供的任何同名头，而容器端口只有宿主网关能够到达，于是在每条合法请求上该值都由 Cloudflare 断言。同一批块上的 `trusted_proxies` 设为 `private_ranges`（对端是网关经网桥 NAT 后的地址），使默认转发头处理保持一致；XFF 取值本身由 `header_up` 改写固定。
+**Caddy 层。** `CF-Connecting-IP` 经宿主网关原样透传（不是 hop-by-hop 头），`docker/caddy/core` 的 `backend_xff` 片段带 `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` —— 容器的生产 wrapper（`Caddyfile.production.j2`）为站点的代理 handle 选用它。Caddy 在其默认转发头处理**之后**应用用户头操作，因此交付给 Go 的 `X-Forwarded-For` 恒为单个 `CF-Connecting-IP` 值：Cloudflare 在边缘覆写访客提供的任何同名头，而容器端口只有宿主网关能够到达，于是在每条合法请求上该值都由 Cloudflare 断言。同一片段中的 `trusted_proxies` 设为 `private_ranges`（对端是网关经网桥 NAT 后的地址），使默认转发头处理保持一致；XFF 取值本身由 `header_up` 改写固定。
 
 **gin 层。** `SetTrustedProxies(["127.0.0.1", "::1"])` 对应 Caddy 经回环代理到 Go 的事实。`ClientIP()` 信任回环对端并返回单值的 `X-Forwarded-For`。朴素追加的链在这里会坏掉：gin 从右到左遍历链并返回首个不受信 IP，而仅有回环信任时最右侧条目 —— Cloudflare 的边缘跳 —— 会被当作每个访客的返回值，把按 IP 作键的限流器坍缩到少数边缘地址上。
 

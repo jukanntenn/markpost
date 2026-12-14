@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/docker/build-specification.md
-build-specification.md: ba2be14b71a9763290d46583288265af22334cf6
-build-specification.zh.md: 1e156e82e69bc92db274f224199c8ca9216006f6
+build-specification.md: d4fd6c5bd4331289adc6db768b1203cb3d1f6b2e
+build-specification.zh.md: a188216c3a112fd4d81e06dcf0243da41b172a63

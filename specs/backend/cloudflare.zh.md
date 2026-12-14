@@ -294,28 +294,20 @@ Free 套餐的清除限制，按**账户**经令牌桶模型施加（`cache/how-
 
 Caddyfile 因模式而异，因为 TLS 处理不同：
 
-**家庭实验室** —— `docker/Caddyfile`（当前仓库基线），无 TLS 的 `:2053`，无 `trusted_proxies`。局域网明文 HTTP；没有反向代理链，`ClientIP()` 直接工作。
+**家庭实验室** —— 镜像默认的 `docker/Caddyfile`：全局 `auto_https off`，`:2053` 上的明文 HTTP，从烘焙的 core（`docker/caddy/core`）`import markpost_site backend markpost_static`；无 `trusted_proxies`。局域网明文 HTTP；没有反向代理链，`ClientIP()` 直接工作。
 
-**自托管（有域名）** —— 按域名的 site 块启用 Caddy 的自动 HTTPS（Let's Encrypt）与 HTTP→HTTPS 重定向。仓库中尚无模板；目标形态：
+**自托管（有域名）** —— 导入烘焙 core 的按域名 wrapper 加上域名 site 块，启用 Caddy 的自动 HTTPS（Let's Encrypt）与 HTTP→HTTPS 重定向。仓库中尚无模板；目标形态：
 
 ```caddyfile
+# Wrapper (per domain): the site block imports the baked core's site snippet.
 markpost.example.com {
-    encode zstd gzip
+    import markpost_site backend markpost_static
     # Caddy automatically provisions a Let's Encrypt cert and redirects HTTP→HTTPS.
-
-    handle /api/v1/* { reverse_proxy 127.0.0.1:7330 }
-    handle /static/* { reverse_proxy 127.0.0.1:7330 }
-    handle /swagger/* { reverse_proxy 127.0.0.1:7330 }
-    handle /mpk-*    { reverse_proxy 127.0.0.1:7330 }
-    handle /p-*      { reverse_proxy 127.0.0.1:7330 }
-    handle           { reverse_proxy 127.0.0.1:3000 }
-
-    log { output stderr format console }
 }
 ```
 
 因为 Caddy 只服务 `Host: markpost.example.com`，直连的 `http://<IP>:<port>` 请求不匹配、不会被路由到应用 —— 这就是"IP:port 不可访问"的实施方式。compose 的 `ports` 应为 ACME 暴露 80 与 443。该模式不使用 Cloudflare，因此没有 `[cloudflare]` 配置，purger 是 no-op。
 
-**SaaS** —— 两个 Caddy。宿主 Caddy 网关以 Origin CA 证书绑定 443（`markpost.caddy.j2` → `/etc/caddy/conf.d/markpost.caddy`，与 VPS 上其他服务共享的按域名 site 块），代理到 `127.0.0.1:8080`。容器 Caddy（`devops/ansible/templates/Caddyfile.production.j2`）在 `:2053` 服务明文 HTTP、仅回环发布，每个 `reverse_proxy` 带 `trusted_proxies private_ranges` 与 `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` 改写（见_客户端 IP 检测_）。它以不可变的 `Cache-Control` 服务 `/_next/static/*`、导出 HTML 带 5 分钟 `max-age`，并服务品牌化 404 页。
+**SaaS** —— 两个 Caddy。宿主 Caddy 网关以 Origin CA 证书绑定 443（`markpost.caddy.j2` → `/etc/caddy/conf.d/markpost.caddy`，与 VPS 上其他服务共享的按域名 site 块），代理到 `127.0.0.1:8080`。容器 Caddy（wrapper `devops/ansible/templates/Caddyfile.production.j2`：`auto_https off`、`import core`、`import markpost_site backend_xff markpost_static_cdn`）在 `:2053` 服务明文 HTTP、仅回环发布 —— `backend_xff` core 片段带 `trusted_proxies private_ranges` 与 `header_up X-Forwarded-For {http.request.header.CF-Connecting-IP}` 改写（见_客户端 IP 检测_），站点以不可变的 `Cache-Control` 服务 `/_next/static/*`、静态 HTML 页带 5 分钟 `max-age`，并服务品牌化 404 页。
 
 三种模式下 Go 二进制与配置 schema 完全相同 —— 只有 Caddyfile、DNS 与可选的 `[cloudflare]` 节不同。

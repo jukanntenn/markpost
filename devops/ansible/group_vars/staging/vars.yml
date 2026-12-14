@@ -25,7 +25,7 @@ trusted_proxies: '["127.0.0.1", "::1"]'
 
 host_port: 8089
 tls_profile: http
-caddyfile_template: Caddyfile.staging
+caddyfile_template: Caddyfile.plain
 debug: false
 
 # Postgres data stays in the named pgdata volume; app data (observability JSONL)

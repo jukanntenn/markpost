@@ -1,4 +1,8 @@
 {
   "version": 1,
-  "files": {}
+  "files": {
+    "bug-fix/2026-09-03-dirty-tree-image-version-string.i18n.yaml": "sha256:bff1a54206c9395237dcd83dfd5971c5dc42b2dceef6f7aecfe8991d099ae5f3",
+    "bug-fix/2026-09-03-dirty-tree-image-version-string.md": "sha256:9828bf3d5c5e828942c2e8d40a5c234651f7e9cb1f52d9bedb74c69c465bd1b6",
+    "bug-fix/2026-09-03-dirty-tree-image-version-string.zh.md": "sha256:a3b7f68d396fcdf9da58e255d7d7270dd35b8ac4cf254b275935abd83ec10dd5"
+  }
 }

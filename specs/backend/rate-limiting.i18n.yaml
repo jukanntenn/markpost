@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/backend/rate-limiting.md
-rate-limiting.md: 9d1c1642ad60b9db52a96c224a210a132ffc1028
-rate-limiting.zh.md: 51fe312ef3aa78f1a553f4afbfcb76e38dbc7127
+rate-limiting.md: d9f15dc2985d0348539f80bc0c99a674499b6925
+rate-limiting.zh.md: e6e532f8fe673f3f1b8bee48777cef2837ec38e9

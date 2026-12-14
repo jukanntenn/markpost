@@ -1,10 +1,11 @@
 # Acceptance / manual-verification compose.
 #
-# Mirrors the production topology (devops/ansible/templates/production/) but
-# builds the image from the local source tree instead of pulling a registry
-# tag, and uses Caddy's internal (self-signed) CA for TLS instead of a
-# Cloudflare Origin CA cert. Run before a release to hand-verify that the
-# production-shaped config actually boots and serves.
+# Mirrors the production topology — the markpost image (Caddy + Go backend)
+# beside a Postgres sibling over the shared Unix-socket volume — but builds the
+# image from the local source tree instead of pulling a registry tag, and
+# serves TLS from Caddy's internal (self-signed) CA, where production serves
+# plain HTTP behind the host Caddy gateway. Run before a release to
+# hand-verify that the production-shaped config actually boots and serves.
 #
 #   docker compose -f docker/docker-compose.local.yml up -d --build
 #   curl -k https://localhost:2053/api/v1/health
@@ -19,9 +20,9 @@
 # Divergences from production (all intentional, all documented):
 #   - build: local context  vs.  image: <registry>/markpost:<tag>
 #   - public_url https://localhost:2053  vs.  the real domain
-#   - Caddy tls internal (self-signed)  vs.  Cloudflare Origin CA cert
-# Everything else — Postgres sibling, Unix-socket connection, GUC tuning,
-# healthchecks — matches production exactly.
+#   - docker/Caddyfile.local (tls internal)  vs.  the rendered plain-HTTP wrapper
+# Everything else — Postgres sibling, Unix-socket connection, GUC tuning, log
+# caps, healthchecks — matches production exactly.
 
 name: markpost-local
 

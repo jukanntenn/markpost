@@ -71,7 +71,7 @@ Production runs a pinned Docker Hub release (`docker-publish.yml` on `v*` tags).
 ansible-playbook devops/ansible/deploy.yml -e target=production --ask-become-pass
 ```
 
-The playbook renders compose + `config.toml` + Caddyfile, stages the host Caddy gateway site block (reloading it on change), pulls the pinned image, starts postgres → migrate → app, and verifies health + version through the edge.
+The playbook renders compose + `config.toml`, pulls the pinned image, renders the Caddyfile, stages the host Caddy gateway site block (reloading it on change), starts postgres → migrate → app, and verifies health + version through the edge. Each of the three rendered files is validated before it replaces the live one, while no container has stopped — the compose render through `docker compose config`, the Caddyfile through the caddy of the pinned image, the gateway site block through the host's own caddy — and a file its validator rejects fails the play with the live file untouched.
 
 ## Verify
 

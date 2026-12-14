@@ -41,11 +41,20 @@
         mode: "0755"
       loop: "{{ app_dirs }}"
 
+    # Each rendered file is validated before it replaces the live one, while
+    # no container has stopped: the compose render through the compose engine,
+    # the Caddyfile through the caddy of the image about to serve it (its
+    # wrapper imports the core the image bakes at /etc/caddy/core, so a render
+    # the pinned image cannot validate leaves the live file in place), and the
+    # gateway site block through the host's own caddy. `--check --diff` renders
+    # every template against the live files and reports an out-of-band edit as
+    # a diff; check mode writes nothing and runs no validation.
     - name: Template docker-compose.yml
       ansible.builtin.template:
         src: docker-compose.yml.j2
         dest: "{{ compose_file }}"
         mode: "0644"
+        validate: "docker compose -f %s config -q"
 
     - name: Template config.toml
       ansible.builtin.template:
@@ -53,11 +62,22 @@
         dest: "{{ config_file }}"
         mode: "0600"
 
+    # Pulled ahead of the Caddyfile, whose validation runs the caddy of this
+    # very image.
+    - name: Pull images
+      community.docker.docker_compose_v2_pull:
+        project_src: "{{ app_path }}"
+        # With the archival tier active the postgres image is compose-built
+        # locally and exists in no registry, so the pull scopes down to the
+        # one registry-backed service; otherwise pull everything as before.
+        services: "{{ ['markpost'] if env in ['staging', 'production'] and b2_repo_key_id is defined else omit }}"
+
     - name: Template Caddyfile
       ansible.builtin.template:
         src: "{{ caddyfile_template }}"
         dest: "{{ caddyfile }}"
         mode: "0644"
+        validate: "docker run --rm -v %s:/etc/caddy/Caddyfile.check --entrypoint caddy {{ image }} validate --config /etc/caddy/Caddyfile.check --adapter caddyfile"
 
     # Host Caddy gateway (production only): the shared systemd Caddy on the
     # VPS terminates TLS on 443 and proxies to the container's loopback port.
@@ -97,6 +117,8 @@
         owner: root
         group: root
         mode: "0644"
+        # The gateway's own binary judges the site block, with the cert it will serve.
+        validate: "caddy validate --config %s --adapter caddyfile"
       become: true
       when: env == 'production'
       notify: Reload host Caddy gateway
@@ -216,14 +238,6 @@
     # postgres → migrate → app itself, rather than bringing everything up at
     # once: a new image whose code expects a new column would otherwise start
     # serving against an un-migrated database.
-    - name: Pull images
-      community.docker.docker_compose_v2_pull:
-        project_src: "{{ app_path }}"
-        # With the archival tier active the postgres image is compose-built
-        # locally and exists in no registry, so the pull scopes down to the
-        # one registry-backed service; otherwise pull everything as before.
-        services: "{{ ['markpost'] if env in ['staging', 'production'] and b2_repo_key_id is defined else omit }}"
-
     - name: Start postgres and wait until it is healthy
       community.docker.docker_compose_v2:
         project_src: "{{ app_path }}"

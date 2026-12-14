@@ -25,7 +25,7 @@
 
 ## HTTP 压缩：经 Caddy 的 zstd + gzip
 
-仓库中的每个 Caddyfile（`docker/Caddyfile*`、`devops/ansible/templates/Caddyfile*`）都携带 `encode zstd gzip`；Caddy 按 `Accept-Encoding` 逐请求选择。
+`encode zstd gzip` 位于 `docker/caddy/core` 的 `markpost_site` 片段中，每个环境的 Caddyfile 都导入该片段；Caddy 按 `Accept-Encoding` 逐请求选择。
 
 - **zstd（Zstandard）** 以约 3 倍的速度达到或超过 gzip 的压缩比，并在同等 CPU 成本下对文本/HTML 通常产生比 gzip 小 5–10% 的输出。
 - **gzip** 作为通用回退保留，面向不声明 zstd 的客户端。

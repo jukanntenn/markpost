@@ -64,7 +64,10 @@ COPY docker/s6/cont-init.d /etc/cont-init.d
 COPY docker/s6/s6-rc.d /etc/s6-overlay/s6-rc.d
 RUN chmod +x /etc/cont-init.d/*.sh
 
+# The Caddyfile is a wrapper that `import core`s; the core it resolves must be
+# baked beside it, in the same directory the deploy mounts the wrapper into.
 COPY docker/Caddyfile /etc/caddy/Caddyfile
+COPY docker/caddy/core /etc/caddy/core
 
 COPY --from=go-build /app/markpost /usr/local/bin/markpost
 COPY --from=go-build /app/templates /app/templates

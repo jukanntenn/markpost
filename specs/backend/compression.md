@@ -21,7 +21,7 @@ Externalizing + compressing + caching the CSS takes a repeat visit from ~10 KB (
 
 ## HTTP compression: zstd + gzip via Caddy
 
-Every Caddyfile in the repo (`docker/Caddyfile*`, `devops/ansible/templates/Caddyfile*`) carries `encode zstd gzip`; Caddy selects per request from `Accept-Encoding`.
+`encode zstd gzip` lives in the `markpost_site` snippet of `docker/caddy/core`, which every environment's Caddyfile imports; Caddy selects per request from `Accept-Encoding`.
 
 - **zstd (Zstandard)** matches or beats gzip's ratio at ~3× the speed and typically produces 5–10% smaller output than gzip for text/HTML at the same CPU cost.
 - **gzip** is retained as the universal fallback for clients that do not advertise zstd.

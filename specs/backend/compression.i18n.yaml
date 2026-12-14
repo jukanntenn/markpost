@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/backend/compression.md
-compression.md: d0b4e9743cb023c6e8e634dcda7533724b37e95f
-compression.zh.md: 3b0f2ec55e663d4d32b2d82d46e49b08c2f58510
+compression.md: 261f56dfeb02ba330a9dc3b8ce08b2cc291703f6
+compression.zh.md: 87281cfa34536becca91e79abce56c9cc6506e76

@@ -101,7 +101,7 @@ python3 docker/build.py --push
 ansible-playbook devops/ansible/deploy.yml          # dev (fn) is the default target
 ```
 
-playbook 以部署后验证收尾（见 §5）：它经公开 URL 轮询 `/api/v1/health`，并用 `/api/v1/version` 对照部署检出区计算出的版本串（`scripts/build_version.py`）—— 不匹配意味着容器仍在运行旧镜像。
+playbook 以部署后验证收尾（见 §5）：它经公开 URL 轮询 `/api/v1/health`，并用 `/api/v1/version` 对照部署检出区的 `git describe --tags --always` 输出 —— 不匹配意味着容器仍在运行旧镜像。
 
 <a id="schema-updates"></a>
 
@@ -288,15 +288,15 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 ### 环境变量矩阵
 
-| 变量               | dev                                          | staging                         | production                        |
-| ------------------ | -------------------------------------------- | ------------------------------- | --------------------------------- |
-| `image`            | `192.168.5.50:5000/markpost:main`            | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>`    |
-| `expected_version` | 部署检出区的 `scripts/build_version.py` 输出 | `<pinned git tag>`              | `<pinned git tag>`                |
-| `host_port`        | `8089`                                       | `8089`                          | `8080`                            |
-| `tls_profile`      | `http`                                       | `http`（隧道终结 HTTPS）        | `http`（宿主 Caddy 网关终结 TLS） |
-| `public_url`       | `http://192.168.5.200:8089`                  | `https://markpost.bytehome.fun` | `https://markpost.cc`             |
-| `debug`            | `true`                                       | `false`                         | `false`                           |
-| `cloudflare_cidrs` | _（未设）_                                   | _（未设）_                      | CF CIDR 列表                      |
+| 变量               | dev                                              | staging                         | production                        |
+| ------------------ | ------------------------------------------------ | ------------------------------- | --------------------------------- |
+| `image`            | `192.168.5.200:5001/markpost:main`               | `jukanntenn/markpost:<pinned>`  | `jukanntenn/markpost:<pinned>`    |
+| `expected_version` | 部署检出区的 `git describe --tags --always` 输出 | `<pinned git tag>`              | `<pinned git tag>`                |
+| `host_port`        | `8089`                                           | `8089`                          | `8080`                            |
+| `tls_profile`      | `http`                                           | `http`（隧道终结 HTTPS）        | `http`（宿主 Caddy 网关终结 TLS） |
+| `public_url`       | `http://192.168.5.200:8089`                      | `https://markpost.bytehome.fun` | `https://markpost.cc`             |
+| `debug`            | `true`                                           | `false`                         | `false`                           |
+| `cloudflare_cidrs` | _（未设）_                                       | _（未设）_                      | CF CIDR 列表                      |
 
 staging 与 production 钉住同一版本（各自 group_vars 的 `markpost_version`）：staging 是晋级闸门，在那里验证过的产物必须与生产运行的逐字节相同。
 
@@ -307,7 +307,7 @@ staging 与 production 钉住同一版本（各自 group_vars 的 `markpost_vers
 playbook 的最终任务从控制机运行 `scripts/check_deploy.py`：
 
 1. 轮询 `{public_url}/api/v1/health` 直到 `{"status": "ok"}`（5 秒间隔，120 秒超时） —— 走真实访客的路径（dev 走局域网、staging 走隧道、production 走 Cloudflare 边缘），因此端口/Caddy/边缘路径损坏会让部署失败，即便容器本身健康。
-2. 将 `{public_url}/api/v1/version` 与期望版本比对：dev 用部署检出区的 `scripts/build_version.py` 输出（`main` 标签部署），staging/production 用钉住的 git 标签。这抓住"容器起来了但还在跑上一个镜像"。
+2. 将 `{public_url}/api/v1/version` 与期望版本比对：dev 用部署检出区的 `git describe --tags --always` 输出（`main` 标签部署），staging/production 用钉住的 git 标签。这抓住"容器起来了但还在跑上一个镜像"。
 
 失败时在宿主机查 `docker compose logs markpost`。没有自动回滚 —— 应用起来时迁移通常已运行，恢复路径是向前修复并重新部署。
 
@@ -368,15 +368,15 @@ docker compose logs -f markpost    # Caddy + Go (s6 merges both to stdout)
 
 ## 7. 镜像标签语义
 
-| 标签         | registry            | 指向                                       | 由谁移动                              |
-| ------------ | ------------------- | ------------------------------------------ | ------------------------------------- |
-| `main`       | `192.168.5.50:5000` | `docker/build.py` 最近从某工作区构建的内容 | 本地 `python3 docker/build.py --push` |
-| `X.Y.Z`      | Docker Hub          | git 标签 `vX.Y.Z`（稳定 release）          | `docker-publish.yml` 于标签推送       |
-| `X.Y.Z-rc.N` | Docker Hub          | git 标签 `vX.Y.Z-rc.N`（预发布）           | `docker-publish.yml` 于标签推送       |
-| `latest`     | Docker Hub          | 最新的**稳定** release（绝非预发布）       | `docker-publish.yml`，仅稳定版        |
+| 标签         | registry             | 指向                                       | 由谁移动                              |
+| ------------ | -------------------- | ------------------------------------------ | ------------------------------------- |
+| `main`       | `192.168.5.200:5001` | `docker/build.py` 最近从某工作区构建的内容 | 本地 `python3 docker/build.py --push` |
+| `X.Y.Z`      | Docker Hub           | git 标签 `vX.Y.Z`（稳定 release）          | `docker-publish.yml` 于标签推送       |
+| `X.Y.Z-rc.N` | Docker Hub           | git 标签 `vX.Y.Z-rc.N`（预发布）           | `docker-publish.yml` 于标签推送       |
+| `latest`     | Docker Hub           | 最新的**稳定** release（绝非预发布）       | `docker-publish.yml`，仅稳定版        |
 
 - Git 标签遵循 SemVer 2.0.0：`v0.1.3` 稳定、`v0.1.3-rc.1` 预发布（连字符必需 —— `v0.1.3rc1` 不是合法 semver，会弄坏每个 semver 感知的工具）。Docker 标签去掉前导 `v`。
 - 一个 release 是稳定的，当且仅当 git 标签精确匹配 `^v\d+\.\d+\.\d+$` —— 单一规则，由 `docker-publish.yml`（latest 门控）与 `release.yml`（prerelease / make_latest 旗标）逐字共享。
 - 格式切换前发布的 Docker Hub 标签（`v0.1.0` … `v0.2.0-rc.3`，带 `v`）保持原样；新 release 用无 `v` 形式。
 - `main` 从不离开内部 registry，CI 也从不构建它 —— 它纯粹是 dev（fn）跟踪的本地构建滚动标签。
-- 本地多架构构建（`docker/build.py --push --all-platforms`）经 buildx + QEMU；release 工作流则原生构建每个平台（x86 runner 上 amd64、GitHub arm runner 上 arm64）再合并 manifest —— 无模拟、无 registry 缓存。
+- 本地构建（`docker/build.py`）产出面向构建主机（amd64）的单平台镜像；多架构 manifest 只出自 release 工作流，它原生构建每个平台（x86 runner 上 amd64、GitHub arm runner 上 arm64）再合并 manifest —— 无模拟、无 registry 缓存。

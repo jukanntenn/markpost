@@ -314,12 +314,14 @@
     # the container healthcheck passes inside the container; this also catches
     # a broken published port, Caddy config, or edge path — and the version
     # check catches a healthy container still running the previous image.
-    # Expected version uses the shared computation (scripts/build_version.py),
-    # the same call docker/build.py makes at image build — the dev check only
-    # means something if both sides agree byte-for-byte, including the
-    # content-sensitive dirty suffix (MRFC 2026-09-03-dirty-tree-image-version-string).
+    # Expected version is the same `git describe --tags --always` command
+    # docker/build.py runs at image build — the command spelling is the
+    # whole shared contract, recorded in specs/docker/build-specification.md.
+    # The check proves the image matches the commit; it says nothing about
+    # the working tree, so local edits on the deploying checkout after the
+    # build change nothing (MRFC 2026-12-13-clean-tree-version-strings).
     - name: Record expected version from the deploying checkout (dev)
-      ansible.builtin.command: python3 {{ playbook_dir }}/../../scripts/build_version.py
+      ansible.builtin.command: git describe --tags --always
       args:
         chdir: "{{ playbook_dir }}/../.."
       delegate_to: localhost

@@ -21,7 +21,7 @@ import (
 )
 
 // version is injected at build time (-ldflags "-X main.version=...").
-var version = "dev"
+var version = "undefined"
 
 func main() {
 	log.SetFlags(0)

@@ -12,7 +12,7 @@ import (
 
 // version is overridden at build time via
 // -ldflags "-X main.version=$(git describe --tags --always)".
-var version = "dev"
+var version = "undefined"
 
 func main() {
 	os.Exit(cmd.Main(version, os.Args, iostreams.System(), ""))

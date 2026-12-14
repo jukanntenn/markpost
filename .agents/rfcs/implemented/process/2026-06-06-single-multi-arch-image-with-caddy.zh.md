@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-markpost 以单一带版本的多架构 Docker 镜像发布，由 `docker/build.py` 从 `docker/Dockerfile` 构建。容器内部，s6-overlay 监管 Go 后端与 Caddy；前端以其静态导出的形式烘焙进镜像。Caddy 服务导出的前端，并把 `/api/v1` 与 `/swagger` 反向代理到后端，因此公共面是单一 origin，无需任何跨域配置。环境差异活在 `devops/ansible/` 的 group_vars 与 Caddyfile 模板里，不在镜像里。
+markpost 以单一带版本的多架构 Docker 镜像发布，由 `docker/build.py` 从 `docker/Dockerfile` 构建。容器内部，s6-overlay 监管 Go 后端与 Caddy；前端以其静态导出的形式烘焙进镜像。Caddy 服务导出的前端，并把 `/api/v1` 与 `/swagger` 反向代理到后端，因此公共面是单一 origin，无需任何跨域配置。环境差异活在 `devops/ansible/` 的 group_vars 与 Caddyfile 模板里，不在镜像里。镜像的构建输入与容器时钟遵循[显式输入的决策](2026-12-13-explicit-image-inputs-one-container-clock.zh.md)。
 
 ## Alternatives considered
 

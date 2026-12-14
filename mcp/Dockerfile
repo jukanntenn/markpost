@@ -7,8 +7,8 @@
 FROM golang:1.26-alpine AS go-build
 
 # VERSION is baked into the binary via -ldflags -X; passed by CI
-# (git tag) or defaults to "dev" for bare `docker build`.
-ARG VERSION=dev
+# (git tag) or defaults to "undefined" for bare `docker build`.
+ARG VERSION=undefined
 
 WORKDIR /src
 

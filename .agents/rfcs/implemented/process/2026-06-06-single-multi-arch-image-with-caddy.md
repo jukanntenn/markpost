@@ -10,7 +10,7 @@ Shipping the backend and the frontend as separate artifacts meant per-environmen
 
 ## Decision
 
-markpost ships as one versioned multi-arch Docker image built by `docker/build.py` from `docker/Dockerfile`. Inside the container, s6-overlay supervises the Go backend and Caddy; the frontend is baked in as its static export. Caddy serves the exported frontend and reverse-proxies `/api/v1` and `/swagger` to the backend, so the public surface is one origin with no cross-origin setup. Environment differences live in `devops/ansible/` group_vars and Caddyfile templates, not in the image.
+markpost ships as one versioned multi-arch Docker image built by `docker/build.py` from `docker/Dockerfile`. Inside the container, s6-overlay supervises the Go backend and Caddy; the frontend is baked in as its static export. Caddy serves the exported frontend and reverse-proxies `/api/v1` and `/swagger` to the backend, so the public surface is one origin with no cross-origin setup. Environment differences live in `devops/ansible/` group_vars and Caddyfile templates, not in the image. The image's build inputs and the container's clock follow [the explicit-inputs decision](2026-12-13-explicit-image-inputs-one-container-clock.md).
 
 ## Alternatives considered
 

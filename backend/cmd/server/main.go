@@ -72,19 +72,27 @@ var version = ""
 
 // effectiveVersion returns the build version: the ldflags-injected value when
 // set (Docker builds), otherwise the short VCS revision embedded by the Go
-// toolchain (local builds), finally "dev" as a last resort.
+// toolchain (local builds), finally "undefined" as a last resort.
 func effectiveVersion() string {
-	if version != "" {
-		return version
+	info, _ := debug.ReadBuildInfo()
+	return versionFrom(version, info)
+}
+
+// versionFrom resolves the version over an injected string and a build info.
+// The arguments keep the fallbacks testable: a test binary's own build info
+// carries the checkout's VCS revision.
+func versionFrom(injected string, info *debug.BuildInfo) string {
+	if injected != "" {
+		return injected
 	}
-	if info, ok := debug.ReadBuildInfo(); ok {
+	if info != nil {
 		for _, s := range info.Settings {
 			if s.Key == "vcs.revision" && len(s.Value) >= 8 {
 				return "dev-" + s.Value[:8]
 			}
 		}
 	}
-	return "dev"
+	return "undefined"
 }
 
 // UseCors configures CORS middleware for the gin router.
@@ -338,7 +346,7 @@ func serve(configPath string) {
 
 	// Timezone self-check: emit the resolved process TZ, the configured DB
 	// timezone, and the live Postgres session timezone so any future drift
-	// (container TZ vs. server default vs. NowFunc) is visible in app-*.jsonl.
+	// (process zone vs. configured zone vs. NowFunc) is visible in app-*.jsonl.
 	logTimezoneSelfCheck(cfg.DB.Timezone, dbInstance.DB())
 
 	// Business metrics (docs/metrics.md is the generated inventory; runtime
@@ -504,9 +512,10 @@ func serve(configPath string) {
 }
 
 // logTimezoneSelfCheck emits the process TZ, the configured DB timezone, and
-// the live Postgres session timezone. Any drift between them (e.g. a container
-// whose TZ env differs from the server default) shows up here in app-*.jsonl,
-// making timestamp issues diagnosable instead of silent.
+// the live Postgres session timezone. The container has no zone of its own, so
+// the one configuration that drifts them — a DSN carrying its own `timezone=`,
+// which leaves the session on another zone than the configured one — shows up
+// here in app-*.jsonl, making timestamp issues diagnosable instead of silent.
 func logTimezoneSelfCheck(cfgTimezone string, db *gorm.DB) {
 	processTZ, _ := time.Now().Zone()
 	sessionTZ := "unknown"

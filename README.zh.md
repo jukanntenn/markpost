@@ -103,7 +103,6 @@ GET /:qid?format=raw
 | `MARKPOST_JWT__ACCESS_SIGNING_KEY`  | JWT 访问令牌签名密钥           | `change-me` |
 | `MARKPOST_JWT__REFRESH_SIGNING_KEY` | JWT 刷新令牌签名密钥           | `change-me` |
 | `MARKPOST_SERVER__PUBLIC_URL`       | 服务公网地址                   | _（空）_    |
-| `MARKPOST_TIMEZONE`                 | 容器时区                       | `UTC`       |
 | `MARKPOST_POST__RETENTION_DAYS`     | 文章保留天数                   | `7`         |
 
 完整变量列表请参阅 [`.env.example`](docker/.env.example)。

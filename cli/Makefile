@@ -1,5 +1,5 @@
 BIN := markpost
-VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
+VERSION ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo undefined)
 
 .PHONY: build test test-race cover lint fmt acceptance clean
 

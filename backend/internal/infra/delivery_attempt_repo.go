@@ -376,8 +376,9 @@ func dailyStatsQuery(db *gorm.DB, ctx context.Context, userID int, days int, sco
 	return rows, nil
 }
 
-// DailyStats aggregates delivery_history rows by UTC day and status for the
-// user over the last days days (trend chart, B2.7).
+// DailyStats aggregates delivery_history rows by day, cut at the session time
+// zone's midnight, and status for the user over the last days days (trend
+// chart, B2.7).
 func (r *AttemptRepository) DailyStats(ctx context.Context, userID, days int) ([]*delivery.DailyStat, error) {
 	rows, err := dailyStatsQuery(r.db, ctx, userID, days, "AND user_id = ?", userID)
 	if err != nil {

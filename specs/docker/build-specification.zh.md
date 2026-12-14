@@ -18,15 +18,15 @@
 
 ## 构建工具
 
-**docker buildx** —— 用于多平台与缓存构建的 Docker CLI 插件。
+**docker build** —— Docker CLI 自带的构建命令，面向构建主机的平台。
 
 用到的关键特性：
 
-- 通过 QEMU 仿真做多平台构建（`docker-container` 驱动）
-- 本地构建器缓存（刻意不使用基于 registry 的缓存 —— 见下文"构建缓存"）
+- 单平台构建（所有构建主机与所有服务器都是 amd64）
+- 本地构建缓存（刻意不使用基于 registry 的缓存 —— 见下文"构建缓存"）
 - 多阶段 Dockerfile 构建
 
-参考 [buildx 文档](https://docs.docker.com/build/buildx/)。
+多架构镜像只出自 release 工作流（`.github/workflows/docker-publish.yml`），它不使用 `docker/build.py`。参考 [`docker build` 文档](https://docs.docker.com/reference/cli/docker/image/build/)。
 
 <a id="directory-structure"></a>
 
@@ -36,7 +36,7 @@
 markpost/
 ├── .dockerignore                    # The only dockerignore — every build uses the repo root as context
 ├── docker/                          # Production image building
-│   ├── build.py                     # Build script (environment check + buildx invocation)
+│   ├── build.py                     # Build script (environment check + docker build + docker push per tag)
 │   ├── Dockerfile                   # Single multi-stage production image (backend + frontend + s6 runtime)
 │   ├── Caddyfile / Caddyfile.local  # Caddy configs baked into / referenced by the image
 │   ├── docker-compose.yml           # Acceptance compose (production topology, local source)
@@ -104,7 +104,7 @@ pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 
 
 ### 构建缓存
 
-刻意不使用基于 registry 的构建缓存（`--cache-to`/`--cache-from`）：对内部 registry 的构建无法从跨机器缓存层获益（单一构建机），`mode=max` 缓存 blob 只会消耗 registry 磁盘。只有本地 buildx 构建器缓存生效；`--no-cache` 将其禁用。CI 发布构建改用 GitHub Actions 缓存（`type=gha`）—— 见 `.github/workflows/docker-publish.yml`。
+刻意不使用基于 registry 的构建缓存（`--cache-to`/`--cache-from`）：对内部 registry 的构建无法从跨机器缓存层获益（单一构建机），`mode=max` 缓存 blob 只会消耗 registry 磁盘。只有本地构建缓存生效；`--no-cache` 将其禁用。CI 发布构建改用 GitHub Actions 缓存（`type=gha`）—— 见 `.github/workflows/docker-publish.yml`。
 
 <a id="build-script-dockerbuildpy"></a>
 
@@ -114,10 +114,11 @@ pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 
 
 ### 行为
 
-脚本按顺序做两件事：
+脚本按顺序做三件事：
 
 1. **环境检查** —— 构建前确认所有要求满足
-2. **镜像构建** —— 以正确参数调用 `docker buildx build`
+2. **镜像构建** —— 以正确参数调用 `docker build`，面向构建主机的平台
+3. **镜像推送**（仅 `--push`）—— 对每个标签执行一次 `docker push`
 
 脚本**不**修改环境。要求不满足时，它带错误信息与手工解决指引退出。
 
@@ -130,9 +131,6 @@ pnpm 通过 `corepack enable` 激活，而非 `npm install -g pnpm`。确切的 
 | 检查                 | 命令                                              | 失败时 |
 | -------------------- | ------------------------------------------------- | ------ |
 | Docker daemon 运行中 | `docker info`                                     | Exit 2 |
-| buildx 插件可用      | `docker buildx version`                           | Exit 2 |
-| 构建器支持目标平台   | `docker buildx inspect`                           | Exit 2 |
-| 异构架构已注册 QEMU  | `/proc/sys/fs/binfmt_misc/qemu-<arch>`            | Exit 2 |
 | 版本串可解析         | `git describe --tags --always`                    | Exit 2 |
 | 工作树干净           | `git status --porcelain=v1 --untracked-files=all` | Exit 2 |
 
@@ -155,26 +153,25 @@ git describe --tags --always
 
 ### CLI 标志
 
-| 标志              | 说明                                 | 默认值                  |
-| ----------------- | ------------------------------------ | ----------------------- |
-| `--push`          | 推送到 registry（多平台）            | 本地加载（单平台）      |
-| `--registry`      | 容器 registry 地址                   | `192.168.5.50:5000`     |
-| `--tags`          | 额外镜像标签                         | 仅 `main`（总含，去重） |
-| `--platform`      | 目标平台：`amd64`、`arm64`。可重复。 | 宿主平台                |
-| `--all-platforms` | 构建全部目标平台（amd64 + arm64）    | 关                      |
-| `--no-cache`      | 禁用全部构建缓存                     | 缓存启用                |
-| `--verbose`       | 完整构建输出（无进度条）             | 紧凑进度                |
+| 标志         | 说明                                | 默认值                  |
+| ------------ | ----------------------------------- | ----------------------- |
+| `--push`     | 先构建，再把每个标签推送到 registry | 本地加载                |
+| `--registry` | 容器 registry 地址                  | `192.168.5.200:5001`    |
+| `--tags`     | 额外镜像标签                        | 仅 `main`（总含，去重） |
+| `--no-cache` | 禁用全部构建缓存                    | 缓存启用                |
+| `--verbose`  | 完整构建输出（无进度条）            | 紧凑进度                |
+
+`DEFAULT_REGISTRY` 与 dev 部署的 `registry`（`devops/ansible/group_vars/dev/vars.yml`）指向同一个内部 registry：`--push` 推送到它，dev 部署从它拉取 `main` 标签。
 
 <a id="exit-codes"></a>
 
 ### 退出码
 
-| 码  | 含义                                                                            |
-| --- | ------------------------------------------------------------------------------- |
-| 0   | 成功                                                                            |
-| 1   | 构建失败（buildx 命令失败）                                                     |
-| 2   | 环境检查失败（缺工具、QEMU 未注册、平台不受支持、版本串不可解析、工作树不干净） |
-| 3   | 无效参数（标志冲突、未知平台）                                                  |
+| 码  | 含义                                                                         |
+| --- | ---------------------------------------------------------------------------- |
+| 0   | 成功                                                                         |
+| 1   | 构建或推送失败（`docker build` 或 `docker push` 失败）                       |
+| 2   | 环境检查失败（Docker daemon 不可达、版本串不可解析、工作树不干净）或参数无效 |
 
 <a id="error-output-format"></a>
 
@@ -183,9 +180,9 @@ git describe --tags --always
 所有环境错误遵循此格式：
 
 ```
-ERROR: <description of the problem>
-HINT: <command or action to resolve>
-AGENT: Stop all subsequent actions. Report this error to the user. Do not attempt to resolve automatically.
+ERROR:build:<description of the problem>
+ERROR:build:HINT: <command or action to resolve>
+ERROR:build:AGENT: Stop all subsequent actions. Report this error to the user. Do not attempt to resolve automatically.
 ```
 
 <a id="build-workflows"></a>
@@ -197,50 +194,57 @@ AGENT: Stop all subsequent actions. Report this error to the user. Do not attemp
 ### 常规流程：本地构建并加载
 
 ```bash
-# Build both images for the host platform
+# Build the image for the build host's platform
 python3 docker/build.py
-
-# Build arm64 explicitly
-python3 docker/build.py --platform arm64
 
 # Build with verbose output
 python3 docker/build.py --verbose
 ```
 
-1. 脚本检查环境（Docker daemon、buildx、构建器）
-2. 解析目标平台（默认宿主平台；非推送时坍缩为单平台）
-3. 运行 `docker buildx build --load`
-4. 镜像以 `markpost:main`（加任意 `--tags`）在本地可用
+1. 脚本检查环境（Docker daemon）
+2. 运行 `docker build`
+3. 镜像以 `markpost:main`（加任意 `--tags`）在本地可用
 
 <a id="normal-flow-build-and-push-to-registry"></a>
 
 ### 常规流程：构建并推送到 registry
 
 ```bash
-# Push the host platform to the default registry, tagged main
+# Push to the default registry, tagged main
 python3 docker/build.py --push
 
-# Push all platforms (cross-arch via QEMU) with an additional tag
-python3 docker/build.py --push --all-platforms --tags 0.1.3
+# Push with an additional tag
+python3 docker/build.py --push --tags 0.1.3
 ```
 
-1. 脚本检查环境（Docker daemon、buildx、构建器、异构架构的 QEMU）
-2. 解析目标平台（`--push` 时为全部所请求的平台）
-3. 运行 `docker buildx build --push`（无 registry 缓存）
-4. 镜像推送到 registry；请求多于一个平台时为多架构
+1. 脚本检查环境（Docker daemon）
+2. 以带 registry 前缀的标签运行 `docker build`；镜像落入本地 daemon
+3. 按标签顺序对每个标签执行一次 `docker push`
+4. registry 中已有每个标签对应的镜像
 
 <a id="abnormal-flow-environment-failure"></a>
 
 ### 异常流程：环境故障
 
 ```bash
-$ python3 docker/build.py --push --platform arm64
-ERROR: QEMU binfmt for arm64 is not registered — required for cross-platform build (linux/arm64).
-HINT: Run: docker run --rm --privileged tonistiigi/binfmt --install arm64
-AGENT: Stop all subsequent actions. Report this error to the user. Do not attempt to resolve automatically.
+$ python3 docker/build.py --push
+ERROR:build:Docker daemon is not running or not accessible.
+ERROR:build:HINT: Start Docker (e.g., sudo systemctl start docker) and ensure your user is in the docker group.
+ERROR:build:AGENT: Stop all subsequent actions. Report this error to the user. Do not attempt to resolve automatically.
 ```
 
 脚本以退出码 2 退出。不尝试构建。用户（或 AI agent）必须先解决环境问题再重试。
+
+<a id="abnormal-flow-push-failure"></a>
+
+### 异常流程：推送失败
+
+```bash
+$ python3 docker/build.py --push
+ERROR:build:Push failed for 192.168.5.200:5001/markpost:main (exit code 1)! The image is in the local daemon: push the remaining tags again without rebuilding.
+```
+
+脚本以退出码 1 退出。构建已经成功，因此镜像以带 registry 前缀的标签留在本地 daemon：`docker push <image>` 补推 registry 缺少的标签。带多个 `--tags` 时，脚本在首个失败处停止，之前已推送的标签已在 registry 中。
 
 <a id="abnormal-flow-build-failure"></a>
 
@@ -248,7 +252,7 @@ AGENT: Stop all subsequent actions. Report this error to the user. Do not attemp
 
 ```bash
 $ python3 docker/build.py
-ERROR: Build failed for markpost (exit code 1)!
+ERROR:build:Build failed (exit code 1)!
 ```
 
-脚本以退出码 1 退出。buildx 的错误输出在 stderr 可见。用户应检查输出中的编译或依赖错误。
+脚本以退出码 1 退出。`docker build` 的错误输出在 stderr 可见。用户应检查输出中的编译或依赖错误。

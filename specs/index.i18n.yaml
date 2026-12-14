@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/index.md
-index.md: b988ec661fa2cb98df3042676bd0b2000db5d98d
-index.zh.md: 8df39607923e1681a5cc02cc9a217228a7b57bd9
+index.md: 9a8b19525bb6b189403d00cba6f2ca08f96fdbf2
+index.zh.md: 49fc4df2720cf43e2234a063a909f23220addd74

@@ -19,7 +19,7 @@ Status: implemented
 
 ### 没人命名版本时只用一个词
 
-`docker/Dockerfile` 与 `mcp/Dockerfile` 的 `ARG VERSION` 默认值为 `undefined`，其余所有无法命名版本的路径也说同一个词：后端 `effectiveVersion()` 的最后兜底、cli 与 MCP server 的 `version` 源码默认值、MCP server 配置为空时的默认值、`scripts/build_version.py` 对无提交仓库的兜底，以及 `build.yml` 与 `cli/Makefile` 的兜底。构建不拒绝，任何调用方都不变：CI 传 git tag，`docker/build.py` 传其解析出的串，e2e 与本地验收 compose 不带 `build.args` 构建并上报 `undefined`。本地构建的 VCS 修订兜底（`dev-<revision>`）保留：它指向一个提交。无法命名自己版本的镜像用一个词说明这一点，读者不会把它误认成发布版或开发构建。
+`docker/Dockerfile` 与 `mcp/Dockerfile` 的 `ARG VERSION` 默认值为 `undefined`，其余所有无法命名版本的路径也说同一个词：后端 `effectiveVersion()` 的最后兜底、cli 与 MCP server 的 `version` 源码默认值、MCP server 配置为空时的默认值，以及 `build.yml` 与 `cli/Makefile` 的兜底。CI 传 git tag；e2e 套件经 dagger 构建镜像不传任何 build arg，本地验收 compose 不带 `build.args` 构建——两者都上报 `undefined`。`docker/build.py` 不会走到这个词：它用 `git describe --tags --always` 解析版本，无法命名的 checkout 直接拒绝构建（[MRFC 2026-12-13-clean-tree-version-strings](../simplification/2026-12-13-clean-tree-version-strings.zh.md)）。本地构建的 VCS 修订兜底（`dev-<revision>`）保留：它指向一个提交。无法命名自己版本的镜像用一个词说明这一点，读者不会把它误认成发布版或开发构建。
 
 ### 已提交的生成产物就是构建输入
 
@@ -45,7 +45,7 @@ pnpm 是唯一不取自其官方镜像的输入；这是提案的修正之处。
 
 ## 验证
 
-[`TestVersionFrom`](../../../../backend/cmd/server/main_test.go) 钉住后端的解析顺序——注入的串，其次短 VCS 修订，最后 `undefined`；`scripts/build_version_test.py` 钉住无提交仓库与 git 之外的目录都得 `undefined`。在 `internal/infra` 中，`TestNew_PinsSessionTimezoneAndNowFunc` 经生产路径以非 UTC 时区打开连接池，`TestNew_DailyBucketsFollowSessionTimezone` 钉住"一天"是会话时区的日历日。
+[`TestVersionFrom`](../../../../backend/cmd/server/main_test.go) 钉住后端的解析顺序——注入的串，其次短 VCS 修订，最后 `undefined`。在 `internal/infra` 中，`TestNew_PinsSessionTimezoneAndNowFunc` 经生产路径以非 UTC 时区打开连接池，`TestNew_DailyBucketsFollowSessionTimezone` 钉住"一天"是会话时区的日历日。
 
 在构建出的镜像上（从仓库根构建，根 `.dockerignore` 是唯一的上下文过滤器），不带 `VERSION` 构建时 `markpost version` 与 `/api/v1/version` 都上报 `undefined`；`apk info tzdata` 找不到该包，`/etc/cont-init.d` 不存在，容器启动不打印任何初始化脚本输出。以 `[db].timezone = "Asia/Shanghai"`——镜像不携带其数据库的时区——启动，应用正常起来，`timezone resolved` 行的进程时区读作 `CST`，配置时区与会话时区都是 `Asia/Shanghai`，应用日志每个时间戳都带 `+08:00`。Caddy 的 console 格式按容器的 UTC 记时间戳，不打印偏移量——应用时钟读作 `19:51` 时处理的请求，记为 `11:51:22`。应用自行创建 `/app/data/logs`，既没有 bind mount，也没有初始化钩子。
 

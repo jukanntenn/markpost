@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/bug-fix/2026-09-03-dirty-tree-image-version-string.md
-2026-09-03-dirty-tree-image-version-string.md: 574de652fdaa390f1006bae617461923a8eeb1a4
-2026-09-03-dirty-tree-image-version-string.zh.md: eac23a9c7b075b033a6282f440bac0338a47d55d
+2026-09-03-dirty-tree-image-version-string.md: d983f7266aeda036a601fedb0bc94450c4188bda
+2026-09-03-dirty-tree-image-version-string.zh.md: 05739d8777060a52f36e2b7998c49f8ac5b9effd

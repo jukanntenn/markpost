@@ -15,7 +15,9 @@
 #           is OOM-killed and restarted by Docker, whereas the real VPS would
 #           hit the kernel OOM killer — recorded as a documented deviation.
 #   DB      Postgres over the shared Unix-socket volume (like production),
-#           with the production GUC set (-c shared_buffers=256MB etc.).
+#           with the production GUC set (-c shared_buffers=256MB etc.), and
+#           every long-running service caps its json-file log at 10m x 3 as
+#           production does: a long run at load must not fill the host disk.
 #   Egress  3 Mbps + 30ms netem shaping is applied by shape.sh (tc in the
 #           app container's netns) — it shapes ALL app egress (HTTP responses
 #           AND the delivery webhook fan-out), which mirrors the VPS where
@@ -64,6 +66,11 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   oauth-mock:
     build:
@@ -80,6 +87,11 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   webhook-mock:
     build:
@@ -93,6 +105,11 @@ services:
       interval: 2s
       timeout: 5s
       retries: 10
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   migrate:
     image: capacity-app:latest
@@ -139,6 +156,11 @@ services:
       timeout: 5s
       retries: 20
       start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   postgres-socket:

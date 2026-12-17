@@ -308,6 +308,14 @@ CHECKS = {
 }
 # Templates whose render the compose engine must also accept.
 ENGINE_CHECKED = {"docker-compose.yml.j2"}
+# Template sources no parser here reads, each with the gate that judges its
+# output instead. A source in neither mapping fails the gate: rendering alone
+# proves nothing about an output nobody parses.
+EXEMPT = {
+    "Caddyfile.plain": "check_caddyfiles.py equivalence",
+    "Caddyfile.production.j2": "check_caddyfiles.py validate",
+    "markpost.caddy.j2": "the host gateway's own caddy validate, at deploy time",
+}
 
 
 def engine_accepts(rendered: str, fail) -> None:
@@ -338,12 +346,19 @@ def main() -> int:
         ).stdout.strip()
     )
     templates = root / "devops" / "ansible" / "templates"
+    # Every source is a template: the playbook renders Caddyfile.plain too.
+    sources = sorted(path for path in templates.iterdir() if path.is_file())
 
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(templates), **JINJA_KWARGS)
 
     failures: list[str] = []
-    for path in sorted(templates.glob("*.j2")):
+    for path in sources:
         parse, check = CHECKS.get(path.name, (None, None))
+        if parse is None and path.name not in EXEMPT:
+            failures.append(f"{path.name}: neither in CHECKS nor in EXEMPT — a template nobody parses passes for free")
+            continue
+        if parse is None:
+            continue
         for label, overrides in SCENARIOS.items():
 
             def fail(msg: str, *, _p=path.name, _l=label) -> None:
@@ -355,8 +370,6 @@ def main() -> int:
                 fail(f"undefined variable: {exc.message}")
                 continue
 
-            if parse is None:
-                continue
             try:
                 doc = parse(rendered)
             except Exception as exc:

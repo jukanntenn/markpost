@@ -150,6 +150,11 @@ pass_filenames = true
 groups = ["fmt"]
 stages = ["pre-commit"]
 
+# Read-only gates over the deployment configuration carry `groups = ["lint"]`,
+# so the AI Stop hook's `prek run --group lint --all-files` runs them at the
+# end of every turn and not only at commit time. Unit-suite hooks stay
+# ungrouped: a suite gates a push, not a turn.
+#
 # docker compose config: validates every static compose file the way the
 # engine parses them — YAML anchor/merge-key resolution (docker/docker-compose.yml
 # uses x-image/x-app-env + <<:), ${VAR:-default} interpolation, and the compose
@@ -166,6 +171,7 @@ shell = "bash"
 files = "(^|/)docker-compose[^/]*\\.ya?ml$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Caddyfile gates: every Caddyfile is a wrapper over docker/caddy/core (baked
 # into the image), and these hold that shape — validity, purity (no routing
@@ -186,6 +192,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py validat
 files = "(^|/)Caddyfile[^/]*$|^devops/ansible/templates/markpost\\.caddy\\.j2$|^docker/(caddy/|Dockerfile$)|^scripts/(check_caddyfiles|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddy-purity"
@@ -195,6 +202,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py purity"
 files = "^docker/|^devops/|^scripts/|^e2e/"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddy-equivalence"
@@ -204,6 +212,7 @@ entry = "python3 scripts/check_caddyfiles.py equivalence"
 files = "^docker/(Caddyfile|caddy/|Dockerfile)$|^devops/ansible/templates/Caddyfile\\.plain$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddyfiles-tests"
@@ -251,6 +260,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check-ansible-templates.py"
 files = "^devops/ansible/templates/.*\\.j2$|^scripts/(with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Compose shape: the compose files fork by audience on purpose, so what the
 # family shares is asserted instead of factored out. The standard is the
@@ -266,6 +276,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_compose_shape.py"
 files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-compose\\.yml\\.j2$|^scripts/(check_compose_shape|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Its unit suite also pins what the gate compares in the template, so a
 # template edit cannot silently shrink the check.
@@ -278,8 +289,6 @@ files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-comp
 pass_filenames = false
 stages = ["pre-commit"]
 
-# Documentation gates: current-state prose, relative links + fragments,
-# one physical line per paragraph, specs/index completeness, MRFC format,
 # ---- commit-msg: Conventional Commits ----
 [[repos.hooks]]
 id = "conventional-commits"

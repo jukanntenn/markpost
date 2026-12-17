@@ -22,18 +22,18 @@ Status: proposed
 
 在根 `prek.toml` 和它的脚本里做五处改动。playbook、模板和主机行为都不变；部署文件只为了清掉 lint 基线而改。
 
-**1. 只读的 devops 门禁加入 `lint` 组。** `ansible-templates`、`compose-shape`、`compose-config`、`caddy-validate`、`caddy-purity` 和 `caddy-equivalence` 声明 `groups = ["lint"]`，下面两个新 hook 也是。单元测试类 hook（`caddyfiles-tests`、`compose-shape-tests`、`grafana-files-tests`、`backup-script-tests`）保持不分组：测试把守的是一次推送，不是一个回合。
+**1. 只读的 devops 门禁加入 `lint` 组。** `ansible-templates`、`compose-shape`、`compose-config`、`caddy-validate`、`caddy-purity` 和 `caddy-equivalence` 声明 `groups = ["lint"]`，下面的新 hook 也是。单元测试类 hook（`caddyfiles-tests`、`compose-shape-tests`、`grafana-files-tests`、`backup-script-tests`）保持不分组：测试把守的是一次推送，不是一个回合。
 
-**2. 在 `devops/ansible` 上跑 yamllint 和 ansible-lint。** 配置放在仓库根、与 `ansible.cfg` 并列，即 `.yamllint.yml` 和 `.ansible-lint.yml`。yamllint 承担 prettier 表达不了的规则；prettier 仍是格式的唯一裁决者，配置选得让两者从不冲突。ansible-lint 以离线方式运行，并包含对每个 playbook 的 `ansible-playbook --syntax-check`，于是单独的语法 hook 退役。
+**2. 在 `devops/ansible` 上跑 yamllint 和 ansible-lint。** 配置放在仓库根、与 `ansible.cfg` 并列，即 `.yamllint.yml` 和 `.ansible-lint.yml`。yamllint 承担 prettier 表达不了的规则；prettier 仍是格式的唯一裁决者，配置选得让两者从不冲突。hook `ansible-lint` 通过 `scripts/check_ansible.py lint` 运行它：离线，覆盖每个 playbook，其中包含 `ansible-playbook --syntax-check`，于是单独的语法 hook 退役。
 
-**3. 在合成库存上做静态检查。** `scripts/check_ansible_static.py`（hook `ansible-static`）给库存建一份一次性副本——`hosts.yml`、`group_vars` 和 `host_vars` 照提交的样子，每个 `!vault` 值换成占位符——再针对 `connection: local` 用 `ansible-playbook` 为每个场景跑一个生成的 playbook。每个生成的 playbook 断言：
+**3. 在合成库存上做静态检查。** hook `ansible-static` 运行 `scripts/check_ansible.py vars inventory`。`vars` 给库存建一份一次性副本——`hosts.yml`、`group_vars` 和 `host_vars` 照提交的样子，每个 `!vault` 值换成占位符——再针对 `connection: local` 用 `ansible-playbook` 为每个场景跑一个生成的 playbook。每个生成的 playbook 断言：
 
-- `group_vars/all.yml` 里声明的每个变量都能求值，引用未定义的名字就失败；
+- `group_vars/all.yml` 和所在场景环境的 `vars.yml` 里声明的每个变量都能求值，引用未定义的名字就失败；
 - `deploy.yml` 里每个 `when:` 条件、`assert` 条件和 `set_fact` 值都能求值；
 - 每个开关的值符合所在场景的要求；
 - `archival_image_id` 等于它两个构建输入的 sha256。
 
-同一个脚本不经 Ansible 再查三件事：每台库存主机都有一份定义了 `user` 和 `home` 的 `host_vars` 文件；没有孤儿 `host_vars` 文件；每个环境的 `vars.yml` 写的 `env` 就是它自己。
+`inventory` 不经 Ansible 再查三件事：每台库存主机都有一份定义了 `user` 和 `home` 的 `host_vars` 文件；没有孤儿 `host_vars` 文件；每个环境的 `vars.yml` 写的 `env` 就是它自己。
 
 | 场景 | `archival_enabled` | Healthchecks 条件 |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ Status: proposed
 
 Healthchecks 条件就是 playbook 自己的那条断言：入库的 key 没有基础 URL 时拒绝部署。静态检查求值的是这个表达式，不另写一份。
 
-**4. 工具环境由 prek 托管，于是没有静默跳过。** `yamllint` 和 `ansible-static` 是 `language = "python"` 的 hook，带钉死的 `additional_dependencies`：prek 负责建环境，工具不可能缺席，也就不写跳过分支。`grafana-files-tests` 补上其他系统工具 hook 都有的 CI 分支。这是对 [prek 记录](../../implemented/process/2026-08-12-prek-single-source-of-format-and-lint.zh.md)里优雅跳过规则的收窄，不是推翻：依赖机器上已有工具的 hook 保留那份依赖；工具能由 prek 安装的 hook 不再依赖机器。
+**4. 工具环境由 prek 托管，于是没有静默跳过。** `yamllint`、`ansible-lint` 和 `ansible-static` 是 `language = "python"` 的 hook，带钉死的 `additional_dependencies`：prek 负责建环境，工具不可能缺席，也就不写跳过分支。`grafana-files-tests` 出于同样的原因改从托管的 PyYAML 运行，它的跳过分支随之删除。这是对 [prek 记录](../../implemented/process/2026-08-12-prek-single-source-of-format-and-lint.zh.md)里优雅跳过规则的收窄，不是推翻：依赖机器上已有工具的 hook 保留那份依赖；工具能由 prek 安装的 hook 不再依赖机器。
 
 **5. 要么登记，要么豁免。** `devops/ansible/templates/` 下的模板必须出现在 `CHECKS` 里，或者出现在新的 `EXEMPT` 映射里并写明由哪个门禁校验；两者都不占的，模板门禁失败。
 
@@ -74,15 +74,15 @@ Healthchecks 条件就是 playbook 自己的那条断言：入库的 key 没有�
 - `prek run --group lint --all-files` 会列出只读的 devops 门禁。
 - `yamllint` 和 `ansible-lint` 在 `devops/ansible` 上通过；配置文件位于仓库根。
 - `ansible-static` 在已提交的库存上通过，并对下列每一种情况失败：`group_vars/all.yml` 里引用未定义的名字、一个求不出值的 `set_fact` 或 `when:` 表达式、一个与表格矛盾的开关值、没有对应主机的 `host_vars` 文件，或一台没有 `user` 和 `home` 的主机。
-- `ansible-static` 和 `grafana-files-tests` 在 `CI` 下都不能跳过。
+- `grafana-files-tests` 和新 hook 都没有跳过分支：工具来自 prek 托管的环境，在哪台机器上都一样。
 - 一个既没有 `CHECKS` 条目也没有 `EXEMPT` 理由的新模板，会让 `ansible-templates` 失败。
 - 静态检查的单元测试跑在它自己的 hook 上。
 
 ## 风险
 
-**Stop hook 变慢。** 每个回合结束时多跑 ansible-lint 和每个场景一个的生成 playbook；一台机器上的第一次运行还要建两个工具环境。单元测试类 hook 不进这个组正是为了这个，代价在落地时测量并记录。
+**Stop hook 变慢。** 每个回合结束时多跑 ansible-lint 和每个场景一个的生成 playbook——八个场景并行，在开发机上约两秒；一台机器上的第一次运行还要建工具环境。单元测试类 hook 不进这个组正是为了这个，代价在落地时测量并记录。
 
-**CI 的 lint 任务多建两个环境。** Ansible 元包很大；在加上缓存之前，每次 lint 运行都要付下载的代价。
+**CI 的 lint 任务多建五个环境。** Ansible 元包很大；在加上缓存之前，每次 lint 运行都要付下载的代价。
 
 **钉死的版本会故意变旧。** `ansible-lint`、`ansible` 元包和 `yamllint` 都钉死，这样一条新发现的出现是因为目录变了，而不是 linter 变了；升级是一次有意的提交，同时清掉新版本发现的问题。
 

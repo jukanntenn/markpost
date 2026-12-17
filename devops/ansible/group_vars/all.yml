@@ -12,13 +12,19 @@ compose_file: "{{ app_path }}/docker-compose.yml"
 config_file: "{{ app_path }}/config.toml"
 caddyfile: "{{ app_path }}/Caddyfile"
 
-# DR backup (pgBackRest, staging + production — each activated by vaulting
-# its B2 key pair; MRFC 2026-07-09-wal-archival-disaster-recovery). The
-# playbook copies
-# the Dockerfile and templates the config into the app dir; the compose file
-# bind-mounts both into the postgres container.
+# DR backup (pgBackRest, staging + production; MRFC
+# 2026-07-09-wal-archival-disaster-recovery). The playbook copies the image's
+# build inputs and templates the config into the app dir; the compose file
+# bind-mounts the config into the postgres container.
 pgbackrest_conf: "{{ app_path }}/pgbackrest.conf"
 pgbackrest_dockerfile: "{{ app_path }}/postgres-archival.Dockerfile"
+
+# The archival tier's one switch, read by the playbook, the pull task and the
+# compose template. A staging or production host runs the tier once its B2 key
+# pair is vaulted — the setup order in docs/backup.md: create the bucket and
+# the no-delete key, vault the pair, deploy. Removing the vault variables does
+# not uninstall the tier.
+archival_enabled: "{{ env in ['staging', 'production'] and b2_repo_key_id is defined }}"
 
 # Internal ports are identical across every environment:
 #   - Go backend listens on 7330 (server.port default, never published).

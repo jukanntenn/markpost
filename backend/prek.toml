@@ -58,12 +58,16 @@ stages = ["pre-commit"]
 # //go:generate in internal/observability/gen.go → tools/metricsdoc, which
 # writes the docs/metrics.* pair at the repository root). Fails if committed
 # output is stale. The root-docs pathspecs are relative to backend/ (the
-# hook's cwd), where go generate runs.
+# hook's cwd), where go generate runs. git diff runs without GIT_DIR: in a
+# linked worktree git hands hooks a GIT_DIR naming that worktree's git dir,
+# and with GIT_DIR set it takes the cwd for the work tree — backend/ — which
+# leaves ../docs outside the repository. Unset, git discovers the worktree
+# from the cwd; where the variable was never set, removing it changes nothing.
 [[repos.hooks]]
 id = "backend-generate-check"
 name = "generated files up to date (backend)"
 language = "system"
-entry = "go generate ./... && git diff --exit-code -- docs internal/web/csshash.go 'internal/web/post.*.css' ../docs/metrics.md ../docs/metrics.zh.md ../docs/metrics.i18n.yaml"
+entry = "go generate ./... && env -u GIT_DIR git diff --exit-code -- docs internal/web/csshash.go 'internal/web/post.*.css' ../docs/metrics.md ../docs/metrics.zh.md ../docs/metrics.i18n.yaml"
 shell = "bash"
 files = "\\.go$|^templates/post\\.css$|^cmd/buildcss/|^go\\.(mod|sum)$"
 pass_filenames = false

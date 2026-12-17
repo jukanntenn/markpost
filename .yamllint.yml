@@ -1,0 +1,25 @@
+---
+# Read by yamllint on its own and by ansible-lint, which runs the same engine
+# over every YAML file it opens. prettier is the formatter of record for this
+# tree, so each rule prettier already decides is set to agree with its output;
+# yamllint carries what prettier cannot express.
+extends: default
+
+# devops/ansible/files/ is the platform's Grafana provisioning tree; its own
+# gate, scripts/check_grafana_files.py, owns the layout.
+ignore: |
+  .local/
+  node_modules/
+  devops/ansible/files/
+
+rules:
+  # prettier writes flow collections with one space inside the braces.
+  braces:
+    max-spaces-inside: 1
+  # prettier sets one space before an inline comment.
+  comments:
+    min-spaces-from-content: 1
+  # prettier neither writes nor removes a document start.
+  document-start: disable
+  line-length:
+    max: 160

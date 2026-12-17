@@ -26,7 +26,7 @@ Status: implemented
 
 ## Gate inventory
 
-所有门禁都是根 `prek.toml` 中的 prek 钩子，因此 CI lint 任务的单一 `prek run --all-files` 步骤全部执行。每个调用 caddy 的门禁都用官方 `caddy` 镜像运行它，tag 与 `docker/Dockerfile` 的 `CADDY_VERSION` 一致——即仓库发布的 caddy 版本——因此任何机器都无需安装 caddy 二进制，负责格式化、校验与 adapt 的二进制与镜像携带的完全相同。docker 缺席时门禁带提示跳过；CI 环境下（`CI` 环境变量）同样的缺席使运行失败，工具缺失只可能让本地运行跳过，不可能让 CI 静默失守。CI workflow 无需任何改动：钩子自行拉取所用镜像。渲染 Jinja 的门禁经 `scripts/with_render_libs.py` 启动：解释器自带 jinja2 与 PyYAML 时直接使用，否则经 `uvx --with "jinja2>=3.1,<4" --with "pyyaml>=6,<7"` 重跑，因此 runner 无需依赖其系统 Python，也没有门禁会因缺库而跳过。
+所有门禁都是根 `prek.toml` 中的 prek 钩子，因此 CI lint 任务的单一 `prek run --all-files` 步骤全部执行。它们同时属于 `lint` 组，因此 Stop 钩子的 `prek run --group lint --all-files` 会在每个 agent 回合结束时执行它们（[记录](../../proposed/process/2026-12-18-ansible-deployment-gates.zh.md)）。每个调用 caddy 的门禁都用官方 `caddy` 镜像运行它，tag 与 `docker/Dockerfile` 的 `CADDY_VERSION` 一致——即仓库发布的 caddy 版本——因此任何机器都无需安装 caddy 二进制，负责格式化、校验与 adapt 的二进制与镜像携带的完全相同。docker 缺席时门禁带提示跳过；CI 环境下（`CI` 环境变量）同样的缺席使运行失败，工具缺失只可能让本地运行跳过，不可能让 CI 静默失守。CI workflow 无需任何改动：钩子自行拉取所用镜像。渲染 Jinja 的门禁经 `scripts/with_render_libs.py` 启动：解释器自带 jinja2 与 PyYAML 时直接使用，否则经 `uvx --with "jinja2>=3.1,<4" --with "pyyaml>=6,<7"` 重跑，因此 runner 无需依赖其系统 Python，也没有门禁会因缺库而跳过。
 
 - **Caddyfile 格式**——`scripts/check_caddyfiles.py fmt`（钩子 `caddy-fmt`）对每个名为 `Caddyfile*` 的文件与 `docker/caddy/` 下的全部内容运行 `caddy fmt --overwrite`：就地改写，改动了文件即以 1 退出。发现方式是文件名约定，新 wrapper 在命名匹配的那一刻起就在门禁之内。Jinja wrapper 豁免：格式化工具会把 Jinja 标签重排为渲染错误的输出。
 - **Caddyfile 有效性**——`caddy-validate` 对每个 wrapper 运行 `caddy validate --adapter caddyfile`，各在核心旁暂存以使 import 可解析，并对 Jinja wrapper 的每一份不同渲染结果执行同样的校验。validate 离线完成 adapt 与 provision：容器无网络，宿主路径为只读挂载。host 网关站点块在此只做 adapt，因为它的证书是 host 上的文件；部署时由 host caddy 完整校验。

@@ -1,0 +1,16 @@
+---
+# https://docs.ansible.com/projects/lint/configuring/
+# YAML style rules come from .yamllint.yml, which this tool reads as well.
+# Offline: the hook's environment already carries the collections, and a run
+# must not write into the checkout or reach the network.
+offline: true
+
+exclude_paths:
+  - .local/
+  - node_modules/
+
+skip_list:
+  # Each environment group holds one host and the playbook runs the linear
+  # strategy. run_once stays so that a second host in a group is verified
+  # once, not per host; the rule's concern is the `free` strategy, unused here.
+  - run-once

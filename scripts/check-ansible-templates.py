@@ -72,12 +72,15 @@ BASE_VARS = {
     # set_fact the playbook derives from the archival Dockerfile and backup.py
     # before templating compose: the derived image's tag carries it.
     "archival_image_id": "0123456789ab",
-    # Same contract for the pgBackRest archival config: the deploy tasks and
-    # compose guard on the vaulted b2_repo_key_id, the templates assume the
-    # non-secret repo knobs exist (group_vars/production). The vaulted key pair
-    # itself stays OUT of BASE_VARS — only the dedicated archival scenario
-    # carries it, so renders stay non-archival by default (check_compose
-    # asserts the branch shape from the scenario dict).
+    # group_vars/all.yml's one switch for the archival tier, as a plain value:
+    # scripts/check_ansible.py evaluates the real derivation on the inventory,
+    # so this copy only has to agree with the archival scenarios below. The
+    # vaulted key pair itself stays OUT of BASE_VARS — only the dedicated
+    # archival scenarios carry it, so renders stay non-archival by default
+    # (check_compose asserts the branch shape from the scenario dict).
+    "archival_enabled": False,
+    # Same contract for the pgBackRest archival config: the templates assume
+    # the non-secret repo knobs exist (group_vars/production).
     "b2_s3_endpoint": "s3.us-west-004.backblazeb2.com",
     "b2_s3_region": "us-west-004",
     "b2_bucket": "markpost-backups",
@@ -116,13 +119,14 @@ SCENARIOS = {
         "github_client_secret": "secret",
     },
     # The archival tier active: exercises the compose branch that swaps in the
-    # derived postgres image, the archival GUCs, and the spool volume (guard:
-    # vaulted b2_repo_key_id defined). Staging rehearses the same shape as the
-    # promotion gate, so it renders the archival branch too.
+    # derived postgres image, the archival GUCs, and the spool volume (the
+    # tier's switch, `archival_enabled`). Staging rehearses the same shape as
+    # the promotion gate, so it renders the archival branch too.
     "production (archival vault active)": {
         "env": "production",
         "public_url": "https://markpost.example.com",
         "pgbackrest_conf": "/home/deploy/docker/markpost/pgbackrest.conf",
+        "archival_enabled": True,
         "b2_repo_key_id": "keyid",
         "b2_repo_app_key": "appkey",
     },
@@ -130,16 +134,18 @@ SCENARIOS = {
         "env": "staging",
         "public_url": "https://markpost.example.com",
         "pgbackrest_conf": "/home/deploy/docker/markpost/pgbackrest.conf",
+        "archival_enabled": True,
         "b2_repo_key_id": "keyid",
         "b2_repo_app_key": "appkey",
     },
     # The image's backup jobs report to Healthchecks once the project ping
-    # key is vaulted; without it they run unreported. Exercises both compose
+    # key is vaulted; without them they run unreported. Exercises both compose
     # env lines and the config's retention ping URL.
     "production (archival + healthchecks vault active)": {
         "env": "production",
         "public_url": "https://markpost.example.com",
         "pgbackrest_conf": "/home/deploy/docker/markpost/pgbackrest.conf",
+        "archival_enabled": True,
         "b2_repo_key_id": "keyid",
         "b2_repo_app_key": "appkey",
         "healthchecks_ping_url": "https://hc.example.com/ping/",
@@ -302,6 +308,14 @@ CHECKS = {
 }
 # Templates whose render the compose engine must also accept.
 ENGINE_CHECKED = {"docker-compose.yml.j2"}
+# Template sources no parser here reads, each with the gate that judges its
+# output instead. A source in neither mapping fails the gate: rendering alone
+# proves nothing about an output nobody parses.
+EXEMPT = {
+    "Caddyfile.plain": "check_caddyfiles.py equivalence",
+    "Caddyfile.production.j2": "check_caddyfiles.py validate",
+    "markpost.caddy.j2": "the host gateway's own caddy validate, at deploy time",
+}
 
 
 def engine_accepts(rendered: str, fail) -> None:
@@ -332,12 +346,19 @@ def main() -> int:
         ).stdout.strip()
     )
     templates = root / "devops" / "ansible" / "templates"
+    # Every source is a template: the playbook renders Caddyfile.plain too.
+    sources = sorted(path for path in templates.iterdir() if path.is_file())
 
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(templates), **JINJA_KWARGS)
 
     failures: list[str] = []
-    for path in sorted(templates.glob("*.j2")):
+    for path in sources:
         parse, check = CHECKS.get(path.name, (None, None))
+        if parse is None and path.name not in EXEMPT:
+            failures.append(f"{path.name}: neither in CHECKS nor in EXEMPT — a template nobody parses passes for free")
+            continue
+        if parse is None:
+            continue
         for label, overrides in SCENARIOS.items():
 
             def fail(msg: str, *, _p=path.name, _l=label) -> None:
@@ -349,8 +370,6 @@ def main() -> int:
                 fail(f"undefined variable: {exc.message}")
                 continue
 
-            if parse is None:
-                continue
             try:
                 doc = parse(rendered)
             except Exception as exc:

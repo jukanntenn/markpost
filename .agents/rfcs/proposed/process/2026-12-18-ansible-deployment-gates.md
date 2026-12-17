@@ -22,18 +22,18 @@ The deployment under `devops/ansible/` has gates — syntax, template renders, c
 
 Five changes in the root `prek.toml` and its scripts. No playbook, template or host behavior changes; the deployment files change only to clear the lint baseline.
 
-**1. Read-only devops gates join the `lint` group.** `ansible-templates`, `compose-shape`, `compose-config`, `caddy-validate`, `caddy-purity` and `caddy-equivalence` declare `groups = ["lint"]`, as do the two new hooks below. The unit-suite hooks (`caddyfiles-tests`, `compose-shape-tests`, `grafana-files-tests`, `backup-script-tests`) stay ungrouped: a suite gates a push, not a turn.
+**1. Read-only devops gates join the `lint` group.** `ansible-templates`, `compose-shape`, `compose-config`, `caddy-validate`, `caddy-purity` and `caddy-equivalence` declare `groups = ["lint"]`, as do the new hooks below. The unit-suite hooks (`caddyfiles-tests`, `compose-shape-tests`, `grafana-files-tests`, `backup-script-tests`) stay ungrouped: a suite gates a push, not a turn.
 
-**2. yamllint and ansible-lint over `devops/ansible`.** The configurations live at the repository root beside `ansible.cfg`, as `.yamllint.yml` and `.ansible-lint.yml`. yamllint carries the rules prettier cannot express; prettier stays the formatter of record and the configuration is chosen so the two never disagree. ansible-lint runs offline and includes `ansible-playbook --syntax-check` over every playbook, which retires the separate syntax hook.
+**2. yamllint and ansible-lint over `devops/ansible`.** The configurations live at the repository root beside `ansible.cfg`, as `.yamllint.yml` and `.ansible-lint.yml`. yamllint carries the rules prettier cannot express; prettier stays the formatter of record and the configuration is chosen so the two never disagree. The hook `ansible-lint` runs it through `scripts/check_ansible.py lint`, offline, over every playbook; that includes `ansible-playbook --syntax-check` and retires the separate syntax hook.
 
-**3. A static check on a synthetic inventory.** `scripts/check_ansible_static.py`, on the hook `ansible-static`, builds a throwaway copy of the inventory — `hosts.yml`, `group_vars` and `host_vars` as committed, with every `!vault` value replaced by a placeholder — and runs one generated playbook per scenario through `ansible-playbook` against `connection: local`. Each generated playbook asserts that:
+**3. A static check on a synthetic inventory.** The hook `ansible-static` runs `scripts/check_ansible.py vars inventory`. `vars` builds a throwaway copy of the inventory — `hosts.yml`, `group_vars` and `host_vars` as committed, with every `!vault` value replaced by a placeholder — and runs one generated playbook per scenario through `ansible-playbook` against `connection: local`. Each generated playbook asserts that:
 
-- every variable declared in `group_vars/all.yml` evaluates, so a reference to an undefined name fails;
+- every variable declared in `group_vars/all.yml` and in the scenario environment's `vars.yml` evaluates, so a reference to an undefined name fails;
 - every `when:` condition, `assert` condition and `set_fact` value in `deploy.yml` evaluates;
 - each switch has the value its scenario demands;
 - `archival_image_id` equals the sha256 of its two build inputs.
 
-The same script checks, without Ansible, that every inventory host has a `host_vars` file defining `user` and `home`, that no `host_vars` file is orphaned, and that each environment's `vars.yml` names its own `env`.
+`inventory` checks, without Ansible, that every inventory host has a `host_vars` file defining `user` and `home`, that no `host_vars` file is orphaned, and that each environment's `vars.yml` names its own `env`.
 
 | Scenario | `archival_enabled` | Healthchecks condition |
 | --- | --- | --- |
@@ -45,7 +45,7 @@ The same script checks, without Ansible, that every inventory host has a `host_v
 
 The Healthchecks condition is the playbook's own assert that refuses a deploy when the vaulted key has no base URL; the static check evaluates that expression, it does not restate it.
 
-**4. Managed tool environments, so nothing skips silently.** `yamllint` and `ansible-static` are `language = "python"` hooks with pinned `additional_dependencies`: prek builds the environment, the tool cannot be absent, and no skip branch is written. `grafana-files-tests` gains the CI branch the other system-tool hooks carry. This narrows, without reversing, the [prek record's](../../implemented/process/2026-08-12-prek-single-source-of-format-and-lint.md) graceful-skip rule: a hook that depends on a tool present on the machine keeps that dependency; a hook whose tool prek can install no longer depends on the machine.
+**4. Managed tool environments, so nothing skips silently.** `yamllint`, `ansible-lint` and `ansible-static` are `language = "python"` hooks with pinned `additional_dependencies`: prek builds the environment, the tool cannot be absent, and no skip branch is written. `grafana-files-tests` runs from a managed PyYAML for the same reason, and its skip branch is gone. This narrows, without reversing, the [prek record's](../../implemented/process/2026-08-12-prek-single-source-of-format-and-lint.md) graceful-skip rule: a hook that depends on a tool present on the machine keeps that dependency; a hook whose tool prek can install no longer depends on the machine.
 
 **5. Register or exempt.** A template under `devops/ansible/templates/` must appear in `CHECKS` or in an `EXEMPT` mapping that names the gate which validates it; anything else fails the template gate.
 
@@ -74,15 +74,15 @@ It evaluates expressions, not their meaning: a condition that is wrong but evalu
 - `prek run --group lint --all-files` lists the read-only devops gates.
 - `yamllint` and `ansible-lint` pass on `devops/ansible`; the configurations sit at the repository root.
 - `ansible-static` passes on the committed inventory, and fails for each of: an undefined reference in `group_vars/all.yml`, a `set_fact` or `when:` expression that does not evaluate, a switch whose value contradicts the table, a `host_vars` file without a host or a host without `user` and `home`.
-- Neither `ansible-static` nor `grafana-files-tests` can skip under `CI`.
+- `grafana-files-tests` and the new hooks have no skip branch: their tools come from the prek-managed environment, on any machine.
 - A new template without a `CHECKS` entry or an `EXEMPT` reason fails `ansible-templates`.
 - The unit suite of the static check runs on its own hook.
 
 ## Risks
 
-**The Stop hook gets slower.** Every turn now ends with ansible-lint and one generated playbook per scenario; the first run on a machine also builds the two tool environments. The unit suites stay out of the group for this reason, and the cost is measured and recorded when the change lands.
+**The Stop hook gets slower.** Every turn now ends with ansible-lint and one generated playbook per scenario — the eight run in parallel and take about two seconds on the development machine; the first run on a machine also builds the tool environments. The unit suites stay out of the group for this reason, and the cost is measured and recorded when the change lands.
 
-**The CI lint job builds two more environments.** The Ansible meta-package is large; its download is the cost of every lint run until a cache is added.
+**The CI lint job builds five more environments.** The Ansible meta-package is large; its download is the cost of every lint run until a cache is added.
 
 **Pinned versions go stale on purpose.** `ansible-lint`, the `ansible` meta-package and `yamllint` are pinned so a finding appears because the tree changed, not because the linter did; a bump is a deliberate commit that also clears what the new version finds.
 

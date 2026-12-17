@@ -5,6 +5,8 @@
 # yamllint carries what prettier cannot express.
 extends: default
 
+# devops/ansible/files/ is the platform's Grafana provisioning tree; its own
+# gate, scripts/check_grafana_files.py, owns the layout.
 ignore: |
   .local/
   node_modules/

@@ -112,19 +112,19 @@ def write_vars(data: dict, path: Path) -> None:
     path.write_text(yaml.safe_dump(data, sort_keys=False, width=1000), encoding="utf-8")
 
 
-def require(*binaries: str) -> None:
-    """Fail when a binary the hook's environment should carry is absent."""
+def require(hook: str, *binaries: str) -> None:
+    """Fail when a binary the hook's prek-managed environment should carry is absent."""
     missing = [name for name in binaries if shutil.which(name) is None]
     if missing:
         sys.exit(
             f"[check_ansible] {', '.join(missing)} not found: run through prek "
-            "(prek run ansible-lint --all-files), which installs them"
+            f"(prek run {hook} --all-files), which installs it"
         )
 
 
 def lint() -> int:
     """ansible-lint over devops/ansible; it includes the playbooks' syntax check."""
-    require("ansible-lint")
+    require("ansible-lint", "ansible-lint")
     # ansible.cfg lists vault identities backed by avpm, present only where it
     # is installed, and ansible refuses to start when one is missing. Nothing
     # here decrypts, so any non-empty file stands in for the password.
@@ -341,7 +341,7 @@ def run_scenario(scenario: Scenario, expressions: Expressions, variables: list[s
 
 def variables() -> int:
     """Every scenario's generated playbook passes on the committed inventory."""
-    require("ansible-playbook")
+    require("ansible-static", "ansible-playbook")
     expressions = harvest(DEPLOY)
     shared = list(read_vars(ANSIBLE / "group_vars" / "all.yml"))
 

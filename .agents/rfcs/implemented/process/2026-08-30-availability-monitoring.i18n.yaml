@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-08-30-availability-monitoring.md
-2026-08-30-availability-monitoring.md: 425cb3353b8c8c133d8f6a29aef96b7f04e5f9de
-2026-08-30-availability-monitoring.zh.md: 536c96164df2e8fdbc061051b8860a1429d3fa2c
+2026-08-30-availability-monitoring.md: aca299f8a9dae608373c7c25317bc123d6a32162
+2026-08-30-availability-monitoring.zh.md: 32ece05e4cc49cb650b08ea51dbd4da2eafdeb47

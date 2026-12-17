@@ -41,6 +41,20 @@
         mode: "0755"
       loop: "{{ app_dirs }}"
 
+    # Healthchecks reporting is rendered from the vaulted ping key alone, but
+    # needs the non-secret ping base URL beside it. Checked before anything is
+    # written: a key without its URL hands the server a relative URL, which
+    # its config validation rejects — at startup, once the old container is
+    # already gone.
+    - name: Require the Healthchecks ping URL beside its key
+      ansible.builtin.assert:
+        that: healthchecks_ping_url is defined and healthchecks_ping_url is search('/ping/$')
+        fail_msg: >-
+          healthchecks_ping_key is set: define healthchecks_ping_url in
+          group_vars/{{ env }}/vars.yml as the ping endpoint this host
+          reaches, ending in /ping/.
+      when: healthchecks_ping_key is defined
+
     # Each rendered file is validated before it replaces the live one, while
     # no container has stopped: the compose render through the compose engine,
     # the Caddyfile through the caddy of the image about to serve it (its
@@ -137,10 +151,44 @@
     # mirroring the heartbeat's setup-order contract: create the bucket and
     # the no-delete application key first (docs/backup.md), vault the pair,
     # then deploy. Removing the vault vars does not uninstall.
+    #
+    # The image also carries the nightly backup and check jobs
+    # (files/backup.py), run by the container's own crond and reported to
+    # Healthchecks. Its tag names the content of the two build inputs, so
+    # compose rebuilds exactly when they change — a deploy that touches
+    # neither keeps the image, and with it the running postgres.
+    - name: Record the archival image id from its build inputs
+      ansible.builtin.set_fact:
+        # Both files' exact bytes — the file lookup strips trailing newlines
+        # by default — so the id equals
+        # `cat postgres-archival.Dockerfile backup.py | sha256sum | cut -c1-12`.
+        archival_image_id: >-
+          {{ ((lookup('file', playbook_dir ~ '/files/postgres-archival.Dockerfile', rstrip=False)
+              + lookup('file', playbook_dir ~ '/files/backup.py', rstrip=False)) | hash('sha256'))[:12] }}
+
     - name: Copy postgres archival Dockerfile
       ansible.builtin.copy:
         src: postgres-archival.Dockerfile
         dest: "{{ pgbackrest_dockerfile }}"
+        mode: "0644"
+      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+
+    - name: Copy the backup jobs into the build context
+      ansible.builtin.copy:
+        src: backup.py
+        dest: "{{ app_path }}/backup.py"
+        mode: "0644"
+      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+
+    # The compose build context is the whole app dir — config.toml, data/,
+    # the logs — so the build takes its two inputs and nothing else.
+    - name: Limit the compose build context to its inputs
+      ansible.builtin.copy:
+        content: |
+          *
+          !postgres-archival.Dockerfile
+          !backup.py
+        dest: "{{ app_path }}/.dockerignore"
         mode: "0644"
       when: env in ['staging', 'production'] and b2_repo_key_id is defined
 
@@ -149,88 +197,6 @@
         src: pgbackrest.conf.j2
         dest: "{{ pgbackrest_conf }}"
         mode: "0644"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    # Scheduled backup operations (same guard as the provisioning above): the
-    # scripts run against the running compose project, carry no secrets, and
-    # take the project dir as $1 — the cron entries own every
-    # deployment-specific value. zstd + rclone are host-side stream stages for
-    # the daily logical dump. The unprivileged probe keeps deploys off sudo
-    # once the tools exist (staging hosts have no passwordless sudo); the
-    # privileged install runs only when the probe misses a tool.
-    - name: Check for backup stream tools
-      ansible.builtin.shell: command -v zstd && command -v rclone
-      register: backup_stream_tools
-      changed_when: false
-      failed_when: false
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    - name: Install backup stream tools
-      ansible.builtin.package:
-        name:
-          - zstd
-          - rclone
-        state: present
-      become: true
-      when: >-
-        env in ['staging', 'production'] and b2_repo_key_id is defined
-        and (backup_stream_tools.rc | default(1)) != 0
-
-    - name: Install backup scripts
-      ansible.builtin.copy:
-        src: "{{ item }}"
-        dest: "{{ app_path }}/{{ item }}"
-        mode: "0750"
-      loop:
-        - pgbackrest-backup.py
-        - pgbackrest-check.py
-        - pg-dump-backup.py
-        - pgbackrest-drill.py
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    # 0600: carries the vaulted B2 key pair (and the optional kuma push URL).
-    - name: Template backup environment file
-      ansible.builtin.template:
-        src: backup.env.j2
-        dest: "{{ app_path }}/backup.env"
-        mode: "0600"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    # Off-peak on purpose (the 3 Mbps uplink is the binding constraint): dump
-    # at 03:30 rate-limited, incremental/full backup after the 04:15 retention
-    # prune, observability last so it sees the night's results, drill on the
-    # 2nd (day 1 is the full backup itself).
-    - name: Schedule daily logical dump
-      ansible.builtin.cron:
-        name: markpost-pg-dump-backup
-        hour: "3"
-        minute: "30"
-        job: "{{ app_path }}/pg-dump-backup.py {{ app_path }} >> {{ app_path }}/pg-dump-backup.log 2>&1"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    - name: Schedule daily pgBackRest backup
-      ansible.builtin.cron:
-        name: markpost-pgbackrest-backup
-        hour: "4"
-        minute: "45"
-        job: "{{ app_path }}/pgbackrest-backup.py {{ app_path }} >> {{ app_path }}/pgbackrest-backup.log 2>&1"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    - name: Schedule daily backup observability
-      ansible.builtin.cron:
-        name: markpost-pgbackrest-check
-        hour: "5"
-        minute: "30"
-        job: "{{ app_path }}/pgbackrest-check.py {{ app_path }} >> {{ app_path }}/pgbackrest-check.log 2>&1"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
-
-    - name: Schedule monthly restore drill
-      ansible.builtin.cron:
-        name: markpost-pgbackrest-drill
-        day: "2"
-        hour: "5"
-        minute: "0"
-        job: "{{ app_path }}/pgbackrest-drill.py {{ app_path }} >> {{ app_path }}/pgbackrest-drill.log 2>&1"
       when: env in ['staging', 'production'] and b2_repo_key_id is defined
 
     # Schema changes are applied by `markpost migrate up`, never implicitly on
@@ -277,51 +243,50 @@
         wait: true
         wait_timeout: 120
 
-    # Availability heartbeat (staging + production): a supervisor-managed loop
-    # probes the loopback-published /api/v1/ready and pushes the verdict to
-    # the uptime-kuma push monitor. Symmetric on purpose — staging must
-    # rehearse the exact production shape before promotion (MRFC
-    # 2026-10-04-observability-wiring-overhaul). Guarded on
-    # kuma_heartbeat_url (a vault secret) so the deploy stays green until the
-    # push monitor exists in kuma and the URL is vaulted — see
-    # docs/monitoring.md for the setup order. Removing the vault var does not
-    # uninstall; the runbook owns that.
-    - name: Install heartbeat script
-      ansible.builtin.copy:
-        src: heartbeat.py
-        dest: "{{ app_path }}/heartbeat.py"
-        mode: "0750"
-      when: env in ['staging', 'production'] and kuma_heartbeat_url is defined
-
-    # 0600: the vaulted push URL rides the environment= line in this conf.
-    - name: Template markpost heartbeat supervisor program
-      ansible.builtin.template:
-        src: markpost-heartbeat.conf.j2
-        dest: /etc/supervisor/conf.d/markpost-heartbeat.conf
-        owner: root
-        group: root
-        mode: "0600"
-      become: true
-      when: env in ['staging', 'production'] and kuma_heartbeat_url is defined
-      notify: Update markpost heartbeat supervisor program
-
-    # Daily retention sweep (all environments): cron invokes both prune
-    # subcommands in a throwaway container against the running compose project;
-    # per-user retention_days and the global config both apply (MRFC
-    # 2026-08-31-per-user-history-retention-policy). Output lands in
-    # prune-retention.log under app_path so sweeps and failures are observable.
-    - name: Install retention prune script
-      ansible.builtin.copy:
-        src: prune-retention.sh
-        dest: "{{ app_path }}/prune-retention.sh"
-        mode: "0750"
-
-    - name: Schedule daily retention prune
+    # The scheduled jobs live in the shipped images now: the server sweeps
+    # retention and pushes the heartbeat itself (config.toml [retention] and
+    # [heartbeat]; kuma_heartbeat_url is rendered from the vault), and crond
+    # inside the archival image runs the backup jobs. What the host owned is
+    # retired here: the cron entries by name, the heartbeat's supervisor
+    # program, and the files this playbook installed. The retired job logs
+    # stay the operator's call, recorded in the scheduled-jobs RFC.
+    - name: Remove the retired host cron entries
       ansible.builtin.cron:
-        name: markpost-retention-prune
-        hour: "4"
-        minute: "15"
-        job: "{{ app_path }}/prune-retention.sh {{ app_path }} >> {{ app_path }}/prune-retention.log 2>&1"
+        name: "{{ item }}"
+        state: absent
+      loop:
+        - markpost-pg-dump-backup
+        - markpost-pgbackrest-backup
+        - markpost-pgbackrest-check
+        - markpost-pgbackrest-drill
+        - markpost-retention-prune
+
+    - name: Remove the retired host scripts
+      ansible.builtin.file:
+        path: "{{ app_path }}/{{ item }}"
+        state: absent
+      loop:
+        - heartbeat.py
+        - prune-retention.sh
+        - pg-dump-backup.py
+        - pgbackrest-backup.py
+        - pgbackrest-check.py
+        - pgbackrest-drill.py
+        - backup.env
+        - drill
+        - __pycache__
+
+    # This playbook installed the program with become (root-owned, 0600 — the
+    # vaulted push URL rode its environment= line) and retires it the same
+    # way. Guarded on the environments that ever had it; an absent conf
+    # reports no change, so the handler runs once, on the first deploy.
+    - name: Remove the retired heartbeat supervisor program
+      ansible.builtin.file:
+        path: /etc/supervisor/conf.d/markpost-heartbeat.conf
+        state: absent
+      become: true
+      when: env in ['staging', 'production']
+      notify: Retire the heartbeat supervisor program
 
     # Post-deploy verification from the controller, through the URL real
     # visitors use (LAN IP / tunnel / Cloudflare). Compose's wait only proves
@@ -371,9 +336,8 @@
         state: reloaded
       become: true
 
-    # reread spots the new/changed conf; update applies it — starting the
-    # program on first deploy and restarting it when the script changes.
-    # supervisorctl speaks to a root-owned socket, hence become.
-    - name: Update markpost heartbeat supervisor program
+    # reread notices the conf is gone; update stops the program and removes
+    # it from supervisor. supervisorctl speaks to a root socket, hence become.
+    - name: Retire the heartbeat supervisor program
       ansible.builtin.shell: supervisorctl reread && supervisorctl update
       become: true

@@ -65,11 +65,13 @@ BASE_VARS = {
     "postgres_db": "markpost",
     "postgres_user": "markpost",
     # host_vars fact every inventory host defines (app_path above already
-    # assumes it); the heartbeat conf interpolates the vaulted push URL into
-    # its environment= line — the deploy tasks guard on the variable, the
-    # conf template assumes it exists.
+    # assumes it); config.toml interpolates the vaulted heartbeat push URL
+    # into [heartbeat].kuma_url — the template guards on the variable.
     "user": "deploy",
     "kuma_heartbeat_url": "https://kuma.example.com/api/push/token",
+    # set_fact the playbook derives from the archival Dockerfile and backup.py
+    # before templating compose: the derived image's tag carries it.
+    "archival_image_id": "0123456789ab",
     # Same contract for the pgBackRest archival config: the deploy tasks and
     # compose guard on the vaulted b2_repo_key_id, the templates assume the
     # non-secret repo knobs exist (group_vars/production). The vaulted key pair
@@ -131,6 +133,26 @@ SCENARIOS = {
         "b2_repo_key_id": "keyid",
         "b2_repo_app_key": "appkey",
     },
+    # The image's backup jobs report to Healthchecks once the project ping
+    # key is vaulted; without it they run unreported. Exercises both compose
+    # env lines and the config's retention ping URL.
+    "production (archival + healthchecks vault active)": {
+        "env": "production",
+        "public_url": "https://markpost.example.com",
+        "pgbackrest_conf": "/home/deploy/docker/markpost/pgbackrest.conf",
+        "b2_repo_key_id": "keyid",
+        "b2_repo_app_key": "appkey",
+        "healthchecks_ping_url": "https://hc.example.com/ping/",
+        "healthchecks_ping_key": "pingkey",
+    },
+    # Healthchecks without the archival tier: the server's retention sweep
+    # reports, while the stock postgres service carries no job env.
+    "staging (healthchecks only)": {
+        "env": "staging",
+        "public_url": "https://markpost.example.com",
+        "healthchecks_ping_url": "https://hc.example.com/ping/",
+        "healthchecks_ping_key": "pingkey",
+    },
 }
 
 
@@ -168,6 +190,26 @@ def check_config(doc: dict, scenario: dict, fail) -> None:
     if not doc["observability"]["log_dir"].startswith("/app/data"):
         fail("[observability].log_dir must live under the /app/data bind-mount")
 
+    # The server owns its recurring jobs: the host cron and the supervisor
+    # program that ran them are gone, so a render that lost either section
+    # would leave a deployment with no heartbeat and no retention sweep.
+    heartbeat = doc.get("heartbeat", {})
+    caddy_ready = f"http://127.0.0.1:{scenario['caddy_port']}/api/v1/ready"
+    if heartbeat.get("url") != caddy_ready:
+        fail(f"[heartbeat].url must be the container's own Caddy ({caddy_ready}), got {heartbeat.get('url')!r}")
+    if ("kuma_url" in heartbeat) is not ("kuma_heartbeat_url" in scenario):
+        fail("[heartbeat].kuma_url present only when the vault defines kuma_heartbeat_url")
+    retention = doc.get("retention", {})
+    if not retention.get("schedule") or not retention.get("batch_size"):
+        fail("[retention] must carry a schedule and a batch size")
+    want_hc = "healthchecks_ping_key" in scenario
+    if ("healthchecks_url" in retention) is not want_hc:
+        fail(f"[retention].healthchecks_url present={'healthchecks_url' in retention}, want={want_hc}")
+    if want_hc and retention["healthchecks_url"] != (
+        f"{scenario['healthchecks_ping_url']}{scenario['healthchecks_ping_key']}/markpost-{scenario['env']}-retention"
+    ):
+        fail(f"[retention].healthchecks_url = {retention['healthchecks_url']!r}, want the retention check's bare ping URL")
+
 
 def check_compose(doc: dict, scenario: dict, fail) -> None:
     mounts = doc["services"]["markpost"]["volumes"]
@@ -196,12 +238,37 @@ def check_compose(doc: dict, scenario: dict, fail) -> None:
             fail("archive_command missing from postgres command")
         if "pgbackrest-spool" not in doc.get("volumes", {}):
             fail("pgbackrest-spool volume missing")
+        # The tag names the build inputs so a rebuild follows a change to
+        # the Dockerfile or backup.py and nothing else.
+        if not pg["image"].endswith(f":17-{scenario['archival_image_id']}"):
+            fail(f"archival image tag must carry the build-input id {scenario['archival_image_id']}")
+        check_job_env(pg, scenario, fail)
     else:
         pg = doc["services"]["postgres"]
         if "build" in pg:
             fail("archival build leaked into a non-archival render")
         if any(str(c).startswith("archive_") for c in pg["command"]):
             fail("archival GUCs leaked into a non-archival render")
+        if any(str(e).startswith("HEALTHCHECKS_") for e in pg.get("environment", [])):
+            fail("backup job env leaked into a non-archival render")
+
+
+def check_job_env(pg: dict, scenario: dict, fail) -> None:
+    """The image's two jobs report to Healthchecks exactly when the project
+    ping key is vaulted, each to its own check's bare ping URL."""
+    want_hc = "healthchecks_ping_key" in scenario
+    for var, slug in (("HEALTHCHECKS_BACKUP_URL", "backup"), ("HEALTHCHECKS_CHECK_URL", "backup-check")):
+        lines = [str(line) for line in pg.get("environment", []) if str(line).startswith(var + "=")]
+        if not want_hc:
+            if lines:
+                fail(f"{var} present without a vaulted healthchecks ping key")
+            continue
+        want = (
+            f"{var}={scenario['healthchecks_ping_url']}{scenario['healthchecks_ping_key']}"
+            f"/markpost-{scenario['env']}-{slug}"
+        )
+        if lines != [want]:
+            fail(f"{var} = {lines}, want the bare ping URL of the {slug} check")
 
 
 def parse_ini(text: str) -> dict:
@@ -211,20 +278,6 @@ def parse_ini(text: str) -> dict:
     parser = configparser.ConfigParser()
     parser.read_string(text)
     return {s: dict(parser[s]) for s in parser.sections()}
-
-
-def check_heartbeat_conf(doc: dict, scenario: dict, fail) -> None:
-    program = doc.get("program:markpost-heartbeat")
-    if program is None:
-        fail("supervisor section [program:markpost-heartbeat] missing")
-        return
-    if program.get("autorestart") != "true":
-        fail("heartbeat program must autorestart")
-    env = program.get("environment", "")
-    if "KUMA_HEARTBEAT_URL=" not in env:
-        # The script refuses to start without it; a conf that lost the
-        # environment line would look fine until the first deploy.
-        fail("environment= must carry KUMA_HEARTBEAT_URL for the heartbeat")
 
 
 def check_pgbackrest_conf(doc: dict, scenario: dict, fail) -> None:
@@ -245,7 +298,6 @@ def check_pgbackrest_conf(doc: dict, scenario: dict, fail) -> None:
 CHECKS = {
     "config.toml.j2": (tomllib.loads, check_config),
     "docker-compose.yml.j2": (yaml.safe_load, check_compose),
-    "markpost-heartbeat.conf.j2": (parse_ini, check_heartbeat_conf),
     "pgbackrest.conf.j2": (parse_ini, check_pgbackrest_conf),
 }
 # Templates whose render the compose engine must also accept.

@@ -2,7 +2,7 @@
 
 English | [中文](backup.zh.md)
 
-Operating guide for markpost's disaster-recovery backups: pgBackRest WAL archival plus a daily logical dump to Backblaze B2 (design and rationale: [the WAL-archival MRFC](../.agents/rfcs/implemented/architecture/2026-07-09-wal-archival-disaster-recovery.md); current posture: [`specs/backend/disaster-recovery.md`](../specs/backend/disaster-recovery.md)). The tier covers **staging and production** — staging is the promotion gate and must rehearse the production shape — each against its own bucket, activated when that environment's vault defines `b2_repo_key_id`; until then the deploy stays byte-identical to the pre-backup pipeline. dev runs without backups.
+Operating guide for markpost's disaster-recovery backups: pgBackRest WAL archival to Backblaze B2, with the nightly backup and health check running inside the postgres container (design and rationale: [the WAL-archival MRFC](../.agents/rfcs/implemented/architecture/2026-07-09-wal-archival-disaster-recovery.md); which component runs each scheduled job and reports it: [the scheduled-jobs RFC](../.agents/rfcs/implemented/architecture/2026-12-16-scheduled-jobs-ownership.md); current posture: [`specs/backend/disaster-recovery.md`](../specs/backend/disaster-recovery.md)). The tier covers **staging and production** — staging is the promotion gate and must rehearse the production shape — each against its own bucket, activated when that environment's vault defines `b2_repo_key_id`; until then the deploy stays byte-identical to the pre-backup pipeline. dev runs without backups.
 
 <a id="b2-provisioning"></a>
 
@@ -10,7 +10,7 @@ Operating guide for markpost's disaster-recovery backups: pgBackRest WAL archiva
 
 1. Create the environment's bucket — `markpost-backups` (production) or `markpost-backups-staging` (staging) — with **versioning enabled** — a compromised host can then only add objects, never overwrite history.
 2. Create a bucket-restricted application key with `writeFiles`, `readFiles`, `listFiles` capabilities and **no `deleteFiles`** — expiry is executed by B2's server-side lifecycle, which does not go through this key.
-3. Add lifecycle rules: expire noncurrent versions of `dumps/*` after 14 days; keep the `markpost/` (pgBackRest repo) prefix to the repo's own `repo1-retention-full=2` management, with noncurrent expiry after 30 days as a backstop.
+3. Add a lifecycle rule for the `markpost/` (pgBackRest repo) prefix: leave it to the repo's own `repo1-retention-full=2` management, with noncurrent expiry after 30 days as a backstop.
 4. Vault the key pair (see the [vault section](#vault-variables)) and deploy.
 
 <a id="vault-variables"></a>
@@ -23,7 +23,14 @@ One pair per environment — production below, staging the same against `group_v
 python3 scripts/vault.py set production b2_repo_key_id b2_repo_app_key
 ```
 
-`kuma_backup_url` (optional, same push-monitor pattern as the availability heartbeat in [monitoring](monitoring.md)) turns the daily check into an explicit up/down push; without it the check still fails loudly via cron logs.
+The nightly jobs report to Healthchecks when two more variables exist: `healthchecks_ping_key` in the environment's vault — the ping key of the Healthchecks project that holds the checks — and `healthchecks_ping_url` in its `group_vars/<env>/vars.yml`, the ping endpoint as this host reaches it, ending in `/ping/`. Without the key the jobs run unreported and only their output in `docker compose logs postgres` tells the outcome.
+
+Create the two checks in that project with the slugs `markpost-<env>-backup` and `markpost-<env>-backup-check`. Each run opens its check with `/start` and closes it with a success ping or with `/fail` carrying the job's output; a ping that cannot be delivered is logged and never fails the job, so the check going late is itself the alert. Suggested check settings:
+
+| Slug                          | Schedule (cron, UTC) | Grace |
+| ----------------------------- | -------------------- | ----- |
+| `markpost-<env>-backup`       | `45 4 * * *`         | 2 h   |
+| `markpost-<env>-backup-check` | `30 5 * * *`         | 1 h   |
 
 <a id="activation"></a>
 
@@ -39,14 +46,16 @@ docker compose exec --user postgres postgres pgbackrest --stanza=markpost check
 
 <a id="schedule"></a>
 
-## Standing schedule (cron, off-peak)
+## Standing schedule (inside the postgres container, off-peak)
 
-| Time (UTC)         | Entry                  | What                                                                      |
-| ------------------ | ---------------------- | ------------------------------------------------------------------------- |
-| daily 03:30        | `pg-dump-backup.py`    | logical dump → zstd → rclone to B2 `dumps/`, rate-limited to 2 MB/s       |
-| daily 04:45        | `pgbackrest-backup.py` | incremental; full on the 1st of the month                                 |
-| daily 05:30        | `pgbackrest-check.py`  | archive round-trip check + 26 h freshness + pg_wal growth tripwire → kuma |
-| monthly, 2nd 05:00 | `pgbackrest-drill.py`  | restore drill into a throwaway container with row-count assertions        |
+| Time (UTC)  | Job                | What                                                               |
+| ----------- | ------------------ | ------------------------------------------------------------------ |
+| daily 04:45 | `backup.py backup` | incremental; full on the 1st of the month                          |
+| daily 05:30 | `backup.py check`  | archive round-trip check + 26 h freshness + pg_wal growth tripwire |
+
+crond in the `postgres-archival` image runs both jobs as the postgres user, and their output lands in `docker compose logs postgres`. The image tag names the content of `postgres-archival.Dockerfile` and `backup.py`, so compose rebuilds the image exactly when either file changes.
+
+pgBackRest's full and incremental backups are the only copies: there is no logical dump, and no restore drill is scheduled — both are decisions with open follow-ups in [the scheduled-jobs RFC](../.agents/rfcs/implemented/architecture/2026-12-16-scheduled-jobs-ownership.md).
 
 RPO is bounded by the WAL tail (`archive_timeout=300` → ≤ 5 minutes of writes); RTO is ~30–45 minutes with the 3 Mbps restore download as the premise.
 
@@ -57,7 +66,7 @@ RPO is bounded by the WAL tail (`archive_timeout=300` → ≤ 5 minutes of write
 1. Provision a replacement VPS and run the usual deploy (the vault carries the B2 credentials; the archival tier comes up with it).
 2. Stop the postgres service before touching the data dir: `docker compose stop postgres`.
 3. Restore the latest backup set: `docker compose run --rm --entrypoint pgbackrest postgres --stanza=markpost restore` (empty `pgdata` volume; add `--type=time --target="…"` for PITR to an earlier moment — deleted-then-pruned rows come back for the next retention sweep to re-prune).
-4. Start postgres: `docker compose up -d postgres` — WAL replays automatically to the archive end.
+4. Start postgres: `docker compose up -d postgres` — WAL replays automatically to the archive end. The restored cluster fetches that WAL through `restore_command`, which pgBackRest writes into `postgresql.auto.conf`, so it needs the `pgbackrest.conf` mount and the B2 credentials the compose service already carries.
 5. Verify (`/api/v1/ready`, spot-check row counts), repoint DNS/CDN if the IP changed.
 6. Take a fresh full backup immediately — this resets the RPO clock for any follow-on incident.
 
@@ -65,6 +74,6 @@ RPO is bounded by the WAL tail (`archive_timeout=300` → ≤ 5 minutes of write
 
 ## Failure modes
 
-- **`pgbackrest-check.py` fails on round-trip** — B2 unreachable or credentials broken; watch `pg_wal` growth (the check trips at 128 segments / 2 GB) and fix before the 40 GB disk fills: un-archived segments cannot be recycled and a full disk stops the write path.
-- **Freshness probe fails (no backup in 26 h)** — the backup cron died silently; inspect `pgbackrest-backup.log`.
-- **Drill count assertion fails** — the restore chain is broken; treat as an incident and re-run the drill after fixing before trusting the repo.
+- **`backup.py check` reports a round-trip failure** — B2 unreachable or credentials broken; watch `pg_wal` growth (the check trips at 128 segments / 2 GB) and fix before the 40 GB disk fills: un-archived segments cannot be recycled and a full disk stops the write path.
+- **Freshness probe fails (no backup in 26 h)** — the nightly backup died or never ran; read `docker compose logs postgres` for `backup.py`'s output and `docker compose exec --user postgres postgres pgbackrest --stanza=markpost info` for what the repo holds.
+- **A Healthchecks check goes late with no `/fail`** — crond is not running in the container or the image is stale. `docker compose exec postgres ps -o pid,user,args` must list a `crond` process owned by root, and `docker compose images postgres` must show the tag the deploy rendered into `docker-compose.yml`.

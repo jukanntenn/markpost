@@ -16,9 +16,9 @@ Status: implemented
 
 1. **标准部署属性。** 每个接线环境导出 `OTEL_RESOURCE_ATTRIBUTES=deployment.environment.name=<env>`(compose 模板)。看板与告警规则按该标签切分,不再解析 `service.name`。
 2. **staging 改 LAN 直连。** staging 的 `otel_otlp_endpoint` 改为内网直达 collector(`http://192.168.5.57:4318`)——与 dev 同路径;生产保留公网入口。此条取代[frp 传输 MRFC](2026-09-19-otlp-transport-frp-exposure.zh.md)中 staging 走公网的决定。
-3. **裸 push URL 契约。** vault 中的 kuma URL 是不带查询后缀的裸 push 端点,并按各生产者的可达性选择主机形态——生产走公网路由,staging 走内网(它到 vps2 的出站会挂起,公网形态会静默超时)。`heartbeat.py` 以 `?query` 追加(不变);`pgbackrest-check.py` 现在也用 `?query`(原为 `&`——那只对带后缀的 URL 成立,正是重复参数 bug 的来源)。
-4. **心跳对称。** 部署在 staging 与 production 都安装 supervisor 程序,按环境的 vault 变量 `kuma_heartbeat_url` 守卫;staging 有自己的 push 监控与 vault 变量。两个环境彩排完全相同的形态。
-5. **kuma 清单标准。** 两个分组监控(`markpost · production`、`markpost · staging`)作为叶子监控的父级;每个监控带自描述标签(`env:production` / `env:staging`、`service:markpost`、`layer:edge|origin|push`);命名遵循 `markpost · <env> · <对象> (<layer>)`;push 监控显式设置 retries(心跳 2,每日备份检查 1)。
+3. **裸 push URL 契约。** vault 中的 kuma URL 是不带查询后缀的裸 push 端点,并按各生产者的可达性选择主机形态——生产走公网路由,staging 走内网(它到 vps2 的出站会挂起,公网形态会静默超时)。服务进程的心跳以 `?query` 追加;剩下的 kuma push URL 只有两份心跳 URL,备份任务改为上报 Healthchecks(见[定时任务决策](../architecture/2026-12-16-scheduled-jobs-ownership.zh.md))。
+4. **心跳对称。** 服务进程在 staging 与 production 同样推送心跳,按环境的 vault 变量 `kuma_heartbeat_url` 守卫;staging 有自己的 push 监控与 vault 变量。两个环境彩排完全相同的形态。
+5. **kuma 清单标准。** 两个分组监控(`markpost · production`、`markpost · staging`)作为叶子监控的父级;每个监控带自描述标签(`env:production` / `env:staging`、`service:markpost`、`layer:edge|origin|push`);命名遵循 `markpost · <env> · <对象> (<layer>)`;push 监控显式设置 retries(心跳 2);两个 `db backup (push)` 监控随给它们供数的宿主机脚本一并退役。
 6. **双通知渠道。** 飞书(主)+ 经 mailrise SMTP 网关的邮件(兜底),都设为默认并应用到全部监控,兑现 runbook 的承诺。
 7. **告警归属边界。** kuma 负责边缘/源站可用性及证书与域名到期;beszel 负责主机资源;Grafana 负责应用、业务与遥测管线信号——包括监视管线自身的"遥测断流"告警。Grafana-managed 告警(接触点、通知策略、规则)在观测服务器上以代码形式 provision;规则清单记录在 runbook。Grafana 13.2.1 OSS 不带 Feishu 接收器集成,故 Grafana 经 mailrise SMTP 网关投递(email 接触点 → apprise → 同一个飞书群);11 条规则中 10 条正常评估,ERROR 日志速率规则暂时置为 paused,等日志数据源输出 SSE 兼容的数值帧后再启用。
 
@@ -34,6 +34,6 @@ Status: implemented
 
 换来的:staging 遥测以与生产相同的生产者代码落地,三个存储全部可见;看板与告警按标准 semconv 属性路由;两条 kuma 推送链给出真实判决,清单靠标签与分组可扩展;生产的 DEBUG 记录不再泄漏进 collector,而本地 JSONL 文件仍是崩溃通道;应用/业务层终于有了告警,且管线监视自身。
 
-付出的:四份 vault push URL 泄漏即需轮换(裸形态、同等保密、更简单的契约);staging 不再彩排公网传输——这是有意的取舍,该传输属外部运维基础设施且生产全天候覆盖;staging 多一个 supervisor 程序;观测服务器上的 Grafana provisioning 文件是 handoff material,须与 runbook 的规则清单保持同步;Grafana 告警经 mailrise 才能到达飞书(多一跳,且 SMTP 密码填入前保持静默),ERROR 日志速率规则因上游类型兼容问题暂缓。
+付出的:vault 中的 push URL 泄漏即需轮换(裸形态、同等保密、更简单的契约);staging 不再彩排公网传输——这是有意的取舍,该传输属外部运维基础设施且生产全天候覆盖;观测服务器上的 Grafana provisioning 文件是 handoff material,须与 runbook 的规则清单保持同步;Grafana 告警经 mailrise 才能到达飞书(多一跳,且 SMTP 密码填入前保持静默),ERROR 日志速率规则因上游类型兼容问题暂缓。
 
-验证:`markpost-staging` 带着 `deployment.environment.name=staging` 出现在 VictoriaMetrics、VictoriaLogs、Jaeger;kuma 两个分组下的子监控变绿(部署后数分钟内心跳到达,备份判决在每日检查时到达);把任一环境的遥测掐断十分钟会触发 telemetry-gap 告警到飞书;VictoriaLogs 中生产日志不再出现 DEBUG 记录。
+验证:`markpost-staging` 带着 `deployment.environment.name=staging` 出现在 VictoriaMetrics、VictoriaLogs、Jaeger;kuma 两个分组下的子监控变绿(部署后数分钟内心跳到达;备份判决在每日检查时到达 Healthchecks);把任一环境的遥测掐断十分钟会触发 telemetry-gap 告警到飞书;VictoriaLogs 中生产日志不再出现 DEBUG 记录。

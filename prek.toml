@@ -79,6 +79,19 @@ entry = "python3 scripts/prek_patch_audit_test.py"
 files = "^scripts/prek_patch_audit"
 pass_filenames = false
 
+# Same pattern for the backup jobs baked into the postgres-archival image: the
+# unit suite of devops/ansible/files/backup.py pins its verdicts, the exit
+# codes crond sees, and that a Healthchecks ping can never fail the job. (The
+# crontab, the postgres-user switch and job output on the container's stdio are
+# image behaviour, verified against a built image.)
+[[repos.hooks]]
+id = "backup-script-tests"
+name = "postgres-archival backup script unit tests"
+language = "system"
+entry = "python3 scripts/backup_script_test.py"
+files = "^devops/ansible/files/backup\\.py$|^scripts/backup_script_test\\.py$"
+pass_filenames = false
+
 # Same pattern for markpost's Grafana files: the static check of
 # scripts/check_grafana_files.py, against the repo's own tree and against one
 # defect at a time. (The smoke — a throwaway Grafana of the platform's image —

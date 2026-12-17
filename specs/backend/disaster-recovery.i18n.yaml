@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/backend/disaster-recovery.md
-disaster-recovery.md: 6f9a7b3737fd09cbacf3046767c4caf5d21209e2
-disaster-recovery.zh.md: 6be51b9b8b83f79910c9047a125336ce98052268
+disaster-recovery.md: 38686f117124917f8875dca2d2b3b731591ca044
+disaster-recovery.zh.md: 873867cfe10ffed53cc629ae3aa5501e351df5af

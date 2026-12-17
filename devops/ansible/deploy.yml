@@ -291,7 +291,7 @@
     # docker/build.py runs at image build, the contract recorded in
     # specs/docker/build-specification.md; it says the image matches the
     # commit, nothing about the deploying checkout.
-    - name: Record expected version from the deploying checkout (dev)
+    - name: Record expected version from the deploying checkout (dev) # noqa: command-instead-of-module
       ansible.builtin.command: git describe --tags --always
       args:
         chdir: "{{ playbook_dir }}/../.."
@@ -330,6 +330,6 @@
 
     # reread notices the conf is gone; update stops the program and removes
     # it from supervisor. supervisorctl speaks to a root socket, hence become.
-    - name: Retire the heartbeat supervisor program
+    - name: Retire the heartbeat supervisor program # noqa: command-instead-of-module no-changed-when
       ansible.builtin.shell: supervisorctl reread && supervisorctl update
       become: true

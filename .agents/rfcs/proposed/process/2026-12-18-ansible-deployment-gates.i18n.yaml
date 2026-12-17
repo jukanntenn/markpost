@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/proposed/process/2026-12-18-ansible-deployment-gates.md
+2026-12-18-ansible-deployment-gates.md: 061671b215ee09449490cc9635c031e758739995
+2026-12-18-ansible-deployment-gates.zh.md: 6cd742d993f5085746e0581a05db32249153cf1c

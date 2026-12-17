@@ -14,7 +14,7 @@ markpost 没有外部故障发现。Docker healthcheck 只影响本地重启；C
 
 - `GET /api/v1/ready` 是就绪端点：驱动层数据库往返，返回 `200 {"status":"ready"}` 或 `503 {"status":"unavailable"}`，与 `/health` 一样注册在所有限流器之外。存活 `/health` 保持不变，仍是 Docker healthcheck 轮询的端点 —— 数据库死亡应当把服务标记为未就绪，而不是连坐杀死容器。
 - 监控项清单、通知渠道（飞书为主、SMTP 兜底）、告警策略（60 s 间隔、3 次重试、约 4 分钟触发、恢复通知开、重复提醒关、证书 / 域名到期 7/14/21 天）与分诊表都在 [`docs/monitoring.zh.md`](../../../../docs/monitoring.zh.md)。
-- 生产 VPS 运行 supervisor 程序 `markpost-heartbeat`：循环探测 `http://127.0.0.1:8080/api/v1/ready` 并把判定推送到 kuma 的 push 端点，让 kuma 看到 Cloudflare 之外的源站自身视角；推送静默则覆盖主机死亡。push URL 是 vault 密钥（`kuma_heartbeat_url`）；仅当该变量存在时，部署才安装此程序。
+- 服务进程推送自己的心跳：`markpost serve` 每 60 秒探测容器内 Caddy 的 `/api/v1/ready`，并把判定推送到 kuma 的 push 端点，让 kuma 看到 Cloudflare 之外的源站自身视角；推送静默则覆盖进程与主机死亡。push URL 是 vault 密钥（`kuma_heartbeat_url`），仅当该变量存在时才渲染进 `[heartbeat].kuma_url`——见[定时任务决策](../architecture/2026-12-16-scheduled-jobs-ownership.zh.md)。
 
 ## Alternatives considered
 
@@ -26,4 +26,4 @@ markpost 没有外部故障发现。Docker healthcheck 只影响本地重启；C
 
 ## Consequences
 
-换来：源站、数据库、边缘路径与整机故障各自在约 4 分钟内浮出，分诊表凭红色监控项的组合即可区分。代价：VPS 上多一个 supervisor 程序、一个泄漏后必须轮换的 vault 密钥（持有者可伪造 up 心跳），以及 kuma 本身成为关键依赖 —— 它宕机意味着静默，而非误报。验证：就绪契约由 `ready_test.go` 覆盖（两种判定）；首个带 vault 变量的生产部署完成后，`sudo supervisorctl status markpost-heartbeat` 必须显示 RUNNING 且 kuma 收到心跳。kuma 侧配置（监控项、渠道、push URL 入库）是由 runbook 设定顺序承接的运维后续。
+换来：源站、数据库、边缘路径与整机故障各自在约 4 分钟内浮出，分诊表凭红色监控项的组合即可区分。代价：一个泄漏后必须轮换的 vault 密钥（持有者可伪造 up 心跳），以及 kuma 本身成为关键依赖 —— 它宕机意味着静默，而非误报。验证：就绪契约由 `ready_test.go` 覆盖（两种判定）；带 vault 变量部署完成后，应用日志里出现 `recurring jobs started` 且带 `heartbeat_kuma=true`，kuma 收到心跳（见[定时任务决策](../architecture/2026-12-16-scheduled-jobs-ownership.zh.md)）。kuma 侧配置（监控项、渠道、push URL 入库）是由 runbook 设定顺序承接的运维后续。

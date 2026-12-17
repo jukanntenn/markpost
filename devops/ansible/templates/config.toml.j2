@@ -103,3 +103,25 @@ history_retention = "{{ delivery_history_retention | default('168h') }}"
 # /app/data is a host bind-mount, so JSONL logs, traces and metrics survive
 # container recreation and stay readable from the host.
 log_dir = "/app/data/logs"
+
+# The server's own recurring jobs (the host cron and the supervisor program
+# that used to run them are retired).
+[heartbeat]
+# Probed every interval; the verdict is pushed to the uptime-kuma push
+# monitor. Container-local Caddy, so the probe covers Caddy → Go → database.
+url = "http://127.0.0.1:{{ caddy_port }}/api/v1/ready"
+interval = "60s"
+{% if kuma_heartbeat_url is defined %}
+# The bare push endpoint (vault): without it the heartbeat stays off.
+kuma_url = "{{ kuma_heartbeat_url }}"
+{% endif %}
+
+[retention]
+# The daily sweep of the prune-expired-posts and prune-delivery-history
+# passes, at the time the retired cron ran them. Per-user retention_days
+# overrides [post] retention_days per row, exactly as on the command line.
+schedule = "15 4 * * *"
+batch_size = 1000
+{% if healthchecks_ping_key is defined %}
+healthchecks_url = "{{ healthchecks_ping_url }}{{ healthchecks_ping_key }}/markpost-{{ env }}-retention"
+{% endif %}

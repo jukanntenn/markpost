@@ -96,12 +96,14 @@ pass_filenames = false
 # scripts/check_grafana_files.py, against the repo's own tree and against one
 # defect at a time. (The smoke — a throwaway Grafana of the platform's image —
 # stays with devops/ansible/grafana-tenant.yml, which runs it on hs1.)
+# A python hook: prek installs PyYAML, so the suite cannot skip for want of
+# it — its former skip let a run without the library pass hollow, CI included.
 [[repos.hooks]]
 id = "grafana-files-tests"
 name = "Grafana files unit tests"
-language = "system"
-entry = "python3 -c 'import yaml' 2>/dev/null || { echo 'PyYAML not installed, skipping'; exit 0; }; python3 scripts/check_grafana_files_test.py"
-shell = "bash"
+language = "python"
+additional_dependencies = ["pyyaml>=6,<7"]
+entry = "python3 scripts/check_grafana_files_test.py"
 files = "^scripts/check_grafana_files|^devops/ansible/files/grafana/"
 pass_filenames = false
 
@@ -253,6 +255,33 @@ entry = "python3 scripts/check_ansible.py lint"
 files = "^devops/ansible/|^ansible\\.cfg$|^\\.ansible-lint\\.yml$|^\\.yamllint\\.yml$|^scripts/check_ansible\\.py$"
 pass_filenames = false
 groups = ["lint"]
+
+# The static check: a generated playbook per scenario on a synthetic copy of
+# the inventory, and the inventory's own consistency. `--syntax-check` parses
+# and the template gate renders; neither evaluates what deploy.yml computes
+# between tasks — a set_fact, a when:, an assert — which is where an invalid
+# Jinja expression once reached a pull request unnoticed. The unit suite pins
+# the pure parts; the Ansible runs are the hook's own, over the committed
+# inventory, in a prek-managed environment that carries the same pinned
+# `ansible` as ansible-lint.
+[[repos.hooks]]
+id = "ansible-static"
+name = "ansible static check (synthetic inventory)"
+language = "python"
+additional_dependencies = ["ansible>=11,<12"]
+entry = "python3 scripts/check_ansible.py vars inventory"
+files = "^devops/ansible/|^scripts/check_ansible\\.py$"
+pass_filenames = false
+groups = ["lint"]
+
+[[repos.hooks]]
+id = "ansible-static-tests"
+name = "ansible static check unit tests"
+language = "python"
+additional_dependencies = ["pyyaml>=6,<7"]
+entry = "python3 scripts/check_ansible_test.py"
+files = "^scripts/check_ansible(_test)?\\.py$"
+pass_filenames = false
 
 # Ansible Jinja2 templates: validate they render to parseable output (no
 # formatting — see caddy-fmt note on why djlint is not used), and that the

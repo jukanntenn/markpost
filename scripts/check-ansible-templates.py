@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render devops/ansible/templates/*.j2 and verify the output still parses.
 
-prek pre-commit hook (ansible-templates).
+prek hook `ansible-templates`, in the lint group.
 
 Why this exists: a formatter (djlint) used to rewrite these templates and
 collapsed line-leading `{% if %}` / `{% endif %}` into the neighbouring line.
@@ -11,7 +11,8 @@ renders as `{% if x %}key = "v"` on one line and silently produces invalid
 TOML/YAML. Nothing caught it until a deploy failed.
 
 Every conditional branch is rendered, because the damage only shows up on one
-side of an `{% if %}`.
+side of an `{% if %}`. Every source in the directory is rendered too: one that
+no parser here reads must name, in EXEMPT, the gate that judges its output.
 
 The rendered compose additionally goes through `docker compose config -q`: the
 engine's schema and interpolation checks are the part parsing cannot make.
@@ -139,7 +140,7 @@ SCENARIOS = {
         "b2_repo_app_key": "appkey",
     },
     # The image's backup jobs report to Healthchecks once the project ping
-    # key is vaulted; without them they run unreported. Exercises both compose
+    # key is vaulted; without it they run unreported. Exercises both compose
     # env lines and the config's retention ping URL.
     "production (archival + healthchecks vault active)": {
         "env": "production",
@@ -308,6 +309,15 @@ CHECKS = {
 }
 # Templates whose render the compose engine must also accept.
 ENGINE_CHECKED = {"docker-compose.yml.j2"}
+# Template sources no parser here reads, each with the gate that judges its
+# output instead. Every source still renders under every scenario, so an
+# undefined variable fails; a source in neither mapping fails the gate,
+# because rendering alone proves nothing about an output nobody parses.
+EXEMPT = {
+    "Caddyfile.plain": "check_caddyfiles.py equivalence",
+    "Caddyfile.production.j2": "check_caddyfiles.py validate",
+    "markpost.caddy.j2": "check_caddyfiles.py validate adapts it; the host gateway's caddy validates it at deploy time",
+}
 
 
 def engine_accepts(rendered: str, fail) -> None:
@@ -338,12 +348,17 @@ def main() -> int:
         ).stdout.strip()
     )
     templates = root / "devops" / "ansible" / "templates"
+    # Every source is a template: the playbook renders Caddyfile.plain too.
+    sources = sorted(path for path in templates.iterdir() if path.is_file())
 
     env = jinja2.Environment(loader=jinja2.FileSystemLoader(templates), **JINJA_KWARGS)
 
     failures: list[str] = []
-    for path in sorted(templates.glob("*.j2")):
+    for path in sources:
         parse, check = CHECKS.get(path.name, (None, None))
+        if parse is None and path.name not in EXEMPT:
+            failures.append(f"{path.name}: neither in CHECKS nor in EXEMPT — a template nobody parses passes for free")
+            continue
         for label, overrides in SCENARIOS.items():
 
             def fail(msg: str, *, _p=path.name, _l=label) -> None:
@@ -355,6 +370,7 @@ def main() -> int:
                 fail(f"undefined variable: {exc.message}")
                 continue
 
+            # An EXEMPT source stops here: another gate judges its output.
             if parse is None:
                 continue
             try:

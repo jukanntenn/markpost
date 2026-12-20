@@ -6,7 +6,7 @@
 
 ## 这个包是什么
 
-markpost 是一个轻量的 Markdown 转 HTML 发布服务：作者通过 HTTP API 投递 Markdown，得到由渲染缓存支撑的稳定预渲染 HTML 页面。它以单个多架构 Docker 镜像交付（s6 监管 Caddy + Go），前置 Cloudflare CDN，由维护者自己的部署消费，另有一个驱动同一 API 的独立 CLI 与 MCP 服务器。
+markpost 是一个轻量的发布服务：作者通过 HTTP API 投递 Markdown，或由 mailrise 转投一封邮件，得到由渲染缓存支撑的稳定预渲染 HTML 页面。它以单个多架构 Docker 镜像交付（s6 监管 Caddy + Go），前置 Cloudflare CDN，由维护者自己的部署消费，另有一个驱动同一 API 的独立 CLI 与 MCP 服务器。
 
 ## 组件
 

@@ -55,6 +55,12 @@ other = "{{.Field}} exceeds the maximum of {{.Max}} characters"
 ["error.validation_bodysize"]
 other = "{{.Field}} exceeds the maximum of {{.Max}} bytes"
 
+["error.validation_email_unparseable"]
+other = "{{.Field}} is not an RFC 5322 message"
+
+["error.validation_emailsize"]
+other = "{{.Field}} exceeds the maximum of {{.Max}} bytes"
+
 # --- auth-domain codes ---
 ["error.invalid_credentials"]
 other = "Invalid username or password"

@@ -275,6 +275,10 @@
     "empty": "No posts yet",
     "emptyHint": "Send posts via your Post Key",
     "time": "Time",
+    "kind": {
+      "email": "Email"
+    },
+    "emailFrom": "from {sender}",
     "pagination": {
       "prev": "Previous",
       "next": "Next",

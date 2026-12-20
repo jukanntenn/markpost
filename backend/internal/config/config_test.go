@@ -156,6 +156,9 @@ func TestDefaults(t *testing.T) {
 	if cfg.Post.BodyMaxBytes != 32768 {
 		t.Fatalf("expected default BodyMaxBytes 32768, got %d", cfg.Post.BodyMaxBytes)
 	}
+	if cfg.Post.EmailMaxBytes != 32768 {
+		t.Fatalf("expected default EmailMaxBytes 32768, got %d", cfg.Post.EmailMaxBytes)
+	}
 	if cfg.DB.Timezone != "UTC" {
 		t.Fatalf("expected default DB.Timezone 'UTC', got %q", cfg.DB.Timezone)
 	}

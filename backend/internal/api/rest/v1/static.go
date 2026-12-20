@@ -8,18 +8,25 @@ import (
 	"github.com/gin-gonic/gin"
 )
 
-const cssCacheControl = "public, max-age=31536000, immutable"
+const assetCacheControl = "public, max-age=31536000, immutable"
 
-// StaticCSS serves the content-hashed, minified, embedded post stylesheet.
-// The URL (/static/post.<hash>.css) changes whenever the CSS changes, so the
-// response is cacheable for one year as immutable.
-func StaticCSS() gin.HandlerFunc {
+// StaticAsset serves the content-hashed, minified, embedded page assets. Each
+// URL (/static/post.<hash>.css, /static/email.<hash>.js) changes whenever its
+// asset does, so the response is cacheable for one year as immutable.
+func StaticAsset() gin.HandlerFunc {
 	return func(c *gin.Context) {
-		if c.Param("filename") != "post."+web.CSSHash+".css" {
+		var contentType string
+		var body []byte
+		switch c.Param("filename") {
+		case "post." + web.CSSHash + ".css":
+			contentType, body = "text/css; charset=utf-8", web.CSSBytes()
+		case "email." + web.JSHash + ".js":
+			contentType, body = "text/javascript; charset=utf-8", web.JSBytes()
+		default:
 			c.Status(http.StatusNotFound)
 			return
 		}
-		c.Header("Cache-Control", cssCacheControl)
-		c.Data(http.StatusOK, "text/css; charset=utf-8", web.CSSBytes())
+		c.Header("Cache-Control", assetCacheControl)
+		c.Data(http.StatusOK, contentType, body)
 	}
 }

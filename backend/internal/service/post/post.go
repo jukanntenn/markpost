@@ -4,6 +4,7 @@ package post
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"log/slog"
@@ -51,16 +52,18 @@ func (noopMetrics) IncCDNPurgeSkipped(context.Context) {}
 
 // Service provides post-related business logic.
 type Service struct {
-	postRepo  post.Repository
-	md        goldmark.Markdown
-	sanitizer *bluemonday.Policy
-	minifier  *minify.M
-	delivery  post.DeliveryEnqueuer
-	cache     renderCache
-	group     singleflight.Group
-	purger    Purger
-	metrics   Metrics
-	loggerVal *slog.Logger
+	postRepo       post.Repository
+	emailRepo      post.EmailRepository
+	md             goldmark.Markdown
+	sanitizer      *bluemonday.Policy
+	emailSanitizer *bluemonday.Policy
+	minifier       *minify.M
+	delivery       post.DeliveryEnqueuer
+	cache          renderCache
+	group          singleflight.Group
+	purger         Purger
+	metrics        Metrics
+	loggerVal      *slog.Logger
 }
 
 // Option configures a Service.
@@ -87,19 +90,28 @@ func WithLogger(l *slog.Logger) Option {
 	}
 }
 
+// WithEmailRepository injects the store of email posts. Without it the service
+// can neither create nor render email posts.
+func WithEmailRepository(repo post.EmailRepository) Option {
+	return func(s *Service) {
+		s.emailRepo = repo
+	}
+}
+
 // NewService creates a new Service instance. The in-process render cache
 // (singleflight + ristretto) is built from the [render] config section; when
 // disabled the service behaves exactly as it did before caching.
 func NewService(postRepo post.Repository, delivery post.DeliveryEnqueuer, opts ...Option) *Service {
 	s := &Service{
-		postRepo:  postRepo,
-		md:        newGoldmark(),
-		sanitizer: newPostHTMLSanitizer(),
-		minifier:  newHTMLMinifier(),
-		delivery:  delivery,
-		cache:     newRenderCache(),
-		metrics:   noopMetrics{},
-		loggerVal: slog.Default(),
+		postRepo:       postRepo,
+		md:             newGoldmark(),
+		sanitizer:      newPostHTMLSanitizer(),
+		emailSanitizer: newEmailHTMLSanitizer(),
+		minifier:       newHTMLMinifier(),
+		delivery:       delivery,
+		cache:          newRenderCache(),
+		metrics:        noopMetrics{},
+		loggerVal:      slog.Default(),
 	}
 	for _, opt := range opts {
 		opt(s)
@@ -234,26 +246,61 @@ func (s *Service) CreatePost(ctx context.Context, title, body string, userID int
 	if err != nil {
 		return "", service.Wrap(service.ErrInternal, "create post failed", err)
 	}
+	s.announceCreated(ctx, p)
+
+	return p.QID, nil
+}
+
+// announceCreated records a freshly created post and enqueues it for delivery.
+func (s *Service) announceCreated(ctx context.Context, p *post.Post) {
 	s.metrics.IncPostsCreated(ctx)
 	s.logger().InfoContext(ctx, "post created",
 		"qid", p.QID,
 		"post_id", p.ID,
-		"user_id", userID,
+		"kind", p.Kind,
+		"user_id", p.UserID,
 		"created_at_unix", p.CreatedAt.Unix(),
 		"created_at_iso", p.CreatedAt.UTC().Format(time.RFC3339Nano),
 	)
 
 	if s.delivery != nil {
 		s.delivery.Enqueue(ctx, post.DeliveryJob{
-			UserID:  userID,
+			UserID:  p.UserID,
 			PostID:  p.ID,
 			PostQID: p.QID,
-			Title:   title,
-			Body:    body,
+			Title:   p.Title,
+			Body:    p.Body,
 		})
 	}
+}
 
-	return p.QID, nil
+// RenderedPost is a rendered post page, for either post kind. A markdown post
+// carries its sanitized body in HTML; an email post carries the header fields
+// and the frame document in Email.
+type RenderedPost struct {
+	Kind      post.Kind
+	Title     string
+	HTML      string
+	Email     *RenderedEmail
+	ETag      string
+	CreatedAt time.Time
+}
+
+// RenderPost renders a post's page for either post kind and returns it with
+// the kind it was rendered as.
+func (s *Service) RenderPost(ctx context.Context, qid string) (RenderedPost, error) {
+	v, err := s.renderPostHTML(ctx, qid)
+	if err != nil {
+		return RenderedPost{}, err
+	}
+	return RenderedPost{
+		Kind:      v.kind,
+		Title:     v.title,
+		HTML:      v.body,
+		Email:     v.email,
+		ETag:      v.etag,
+		CreatedAt: v.createdAt,
+	}, nil
 }
 
 // RenderPostHTML renders a post's body as sanitized, minified HTML and returns
@@ -262,7 +309,16 @@ func (s *Service) CreatePost(ctx context.Context, title, body string, userID int
 // conditional-GET revalidation. The DB read + render pipeline runs behind a
 // ristretto cache fronted by singleflight: a cache hit skips goldmark/bluemonday
 // entirely, and concurrent misses for the same QID collapse to one render.
+// For an email post the HTML is the frame document of RenderPost.
 func (s *Service) RenderPostHTML(ctx context.Context, qid string) (title, html, etag string, createdAt time.Time, err error) {
+	v, err := s.renderPostHTML(ctx, qid)
+	if err != nil {
+		return "", "", "", time.Time{}, err
+	}
+	return v.title, v.body, v.etag, v.createdAt, nil
+}
+
+func (s *Service) renderPostHTML(ctx context.Context, qid string) (renderResult, error) {
 	key := cacheKey(qid, "html")
 
 	// Counted at the request decision point, not inside the cache
@@ -273,7 +329,7 @@ func (s *Service) RenderPostHTML(ctx context.Context, qid string) (title, html, 
 	// leader's entry.
 	if v, ok := s.cache.Get(key); ok {
 		s.recorder().IncRenderCacheHit(ctx)
-		return v.title, v.body, v.etag, v.createdAt, nil
+		return v, nil
 	}
 	s.recorder().IncRenderCacheMiss(ctx)
 
@@ -290,6 +346,14 @@ func (s *Service) RenderPostHTML(ctx context.Context, qid string) (title, html, 
 		p, err := s.getPostByQID(fetchCtx, qid)
 		if err != nil {
 			return nil, err
+		}
+		if p.Kind == post.KindEmail {
+			result, err := s.renderEmailResult(fetchCtx, p)
+			if err != nil {
+				return nil, err
+			}
+			s.cache.Set(key, result, int64(len(result.body)))
+			return result, nil
 		}
 		s.logger().DebugContext(fetchCtx, "render post html",
 			"qid", qid,
@@ -310,18 +374,68 @@ func (s *Service) RenderPostHTML(ctx context.Context, qid string) (title, html, 
 			body:      minified,
 			etag:      etagHex(minified),
 			createdAt: p.CreatedAt,
+			kind:      post.KindMarkdown,
 		}
 		s.cache.Set(key, result, int64(len(minified)))
 		return result, nil
 	})
 	if err != nil {
-		return "", "", "", time.Time{}, err
+		return renderResult{}, err
 	}
 	r, ok := v.(renderResult)
 	if !ok {
-		return "", "", "", time.Time{}, service.New(service.ErrInternal, "render post failed")
+		return renderResult{}, service.New(service.ErrInternal, "render post failed")
 	}
-	return r.title, r.body, r.etag, r.createdAt, nil
+	return r, nil
+}
+
+// renderEmailResult renders an email post's page data. The ETag covers every
+// field the page shows, not only the document.
+func (s *Service) renderEmailResult(ctx context.Context, p *post.Post) (renderResult, error) {
+	if s.emailRepo == nil {
+		return renderResult{}, service.Wrap(service.ErrInternal, "render post failed", errEmailPostsUnavailable)
+	}
+	e, err := s.emailRepo.GetEmailByPostID(ctx, p.ID)
+	if err != nil {
+		return renderResult{}, service.Wrap(service.ErrInternal, "render email post failed", err)
+	}
+	r, err := s.renderEmail(e)
+	if err != nil {
+		return renderResult{}, service.Wrap(service.ErrInternal, "render email post failed", err)
+	}
+	encoded, err := json.Marshal(r)
+	if err != nil {
+		return renderResult{}, service.Wrap(service.ErrInternal, "render email post failed", err)
+	}
+	result := renderResult{
+		title:     p.Title,
+		body:      r.Document,
+		etag:      etagHex(string(encoded)),
+		createdAt: p.CreatedAt,
+		kind:      post.KindEmail,
+		email:     r,
+	}
+	return result, nil
+}
+
+// PostSource is a post's raw source, for either post kind: the markdown
+// document of a markdown post (the body as submitted), or the original RFC
+// 5322 message of an email post.
+type PostSource struct {
+	Kind      post.Kind
+	Title     string
+	Body      string
+	ETag      string
+	CreatedAt time.Time
+}
+
+// GetPostSource returns a post's raw source with the kind it was read as.
+func (s *Service) GetPostSource(ctx context.Context, qid string) (PostSource, error) {
+	v, err := s.postSource(ctx, qid)
+	if err != nil {
+		return PostSource{}, err
+	}
+	return PostSource{Kind: v.kind, Title: v.title, Body: v.body, ETag: v.etag, CreatedAt: v.createdAt}, nil
 }
 
 // GetPostMarkdown retrieves a post's raw markdown content and returns the
@@ -331,13 +445,21 @@ func (s *Service) RenderPostHTML(ctx context.Context, qid string) (title, html, 
 // and singleflight-guarded, but its "render" is plain string concatenation
 // (no goldmark/bluemonday), so the miss path is cheap.
 func (s *Service) GetPostMarkdown(ctx context.Context, qid string) (title, body, etag string, createdAt time.Time, err error) {
+	v, err := s.postSource(ctx, qid)
+	if err != nil {
+		return "", "", "", time.Time{}, err
+	}
+	return v.title, v.body, v.etag, v.createdAt, nil
+}
+
+func (s *Service) postSource(ctx context.Context, qid string) (renderResult, error) {
 	key := cacheKey(qid, "raw")
 
 	// Same accounting contract as RenderPostHTML; both variants share the
 	// counters (no variant attribute).
 	if v, ok := s.cache.Get(key); ok {
 		s.recorder().IncRenderCacheHit(ctx)
-		return v.title, v.body, v.etag, v.createdAt, nil
+		return v, nil
 	}
 	s.recorder().IncRenderCacheMiss(ctx)
 
@@ -352,24 +474,38 @@ func (s *Service) GetPostMarkdown(ctx context.Context, qid string) (title, body,
 		if err != nil {
 			return nil, err
 		}
+		if p.Kind == post.KindEmail {
+			if s.emailRepo == nil {
+				return nil, service.Wrap(service.ErrInternal, "read post source failed", errEmailPostsUnavailable)
+			}
+			e, err := s.emailRepo.GetEmailByPostID(fetchCtx, p.ID)
+			if err != nil {
+				return nil, service.Wrap(service.ErrInternal, "read email post source failed", err)
+			}
+			raw := string(e.RawMIME)
+			result := renderResult{title: p.Title, body: raw, etag: etagHex(raw), createdAt: p.CreatedAt, kind: post.KindEmail}
+			s.cache.Set(key, result, int64(len(raw)))
+			return result, nil
+		}
 		rawBody := "# " + p.Title + "\n\n" + p.Body
 		result := renderResult{
 			title:     p.Title,
 			body:      p.Body,
 			etag:      etagHex(rawBody),
 			createdAt: p.CreatedAt,
+			kind:      post.KindMarkdown,
 		}
 		s.cache.Set(key, result, int64(len(rawBody)))
 		return result, nil
 	})
 	if err != nil {
-		return "", "", "", time.Time{}, err
+		return renderResult{}, err
 	}
 	r, ok := v.(renderResult)
 	if !ok {
-		return "", "", "", time.Time{}, service.New(service.ErrInternal, "render post failed")
+		return renderResult{}, service.New(service.ErrInternal, "render post failed")
 	}
-	return r.title, r.body, r.etag, r.createdAt, nil
+	return r, nil
 }
 
 func (s *Service) minifyHTML(htmlContent string) (string, error) {

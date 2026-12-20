@@ -2594,13 +2594,14 @@ const docTemplate = `{
         },
         "/{id}": {
             "get": {
+                "description": "Without a format, the post's public page. With format=raw, the source: the markdown of a markdown post, or the original message of an email post as a message/rfc822 attachment.",
                 "produces": [
                     "text/html"
                 ],
                 "tags": [
                     "posts"
                 ],
-                "summary": "Render a post as HTML or raw markdown",
+                "summary": "Render a post as HTML, or return its source",
                 "parameters": [
                     {
                         "type": "string",
@@ -2611,7 +2612,7 @@ const docTemplate = `{
                     },
                     {
                         "type": "string",
-                        "description": "Response format (raw returns markdown)",
+                        "description": "Response format (raw returns the post's source)",
                         "name": "format",
                         "in": "query"
                     }
@@ -2634,6 +2635,7 @@ const docTemplate = `{
         },
         "/{post_key}": {
             "post": {
+                "description": "A request without a kind, or with kind \"markdown\", creates a post from a title and a markdown body. With kind \"email\" it creates one from an RFC 5322 message, and the response is the new post's QID in both cases.",
                 "consumes": [
                     "application/json"
                 ],
@@ -2653,12 +2655,12 @@ const docTemplate = `{
                         "required": true
                     },
                     {
-                        "description": "Post title and markdown body",
+                        "description": "The post to create, in the shape of its kind",
                         "name": "body",
                         "in": "body",
                         "required": true,
                         "schema": {
-                            "$ref": "#/definitions/v1.PostRequest"
+                            "$ref": "#/definitions/v1.CreatePostBody"
                         }
                     }
                 ],
@@ -3298,6 +3300,35 @@ const docTemplate = `{
                 }
             }
         },
+        "v1.CreatePostBody": {
+            "type": "object",
+            "properties": {
+                "body": {
+                    "description": "Body is the markdown document of a markdown post.",
+                    "type": "string",
+                    "example": "Hello **world**"
+                },
+                "kind": {
+                    "type": "string",
+                    "example": "email"
+                },
+                "notify_type": {
+                    "description": "NotifyType is the severity an email arrived with, colouring its Feishu\ncard: info (the default), success, warning or failure.",
+                    "type": "string",
+                    "example": "warning"
+                },
+                "raw": {
+                    "description": "Raw is the RFC 5322 message of an email post, base64-encoded.",
+                    "type": "string",
+                    "example": "RnJvbTogR3JhZmFuYSA8Z3JhZmFuYUBleGFtcGxlLmNvbT4="
+                },
+                "title": {
+                    "description": "Title is the title of a markdown post.",
+                    "type": "string",
+                    "example": "Weekly notes"
+                }
+            }
+        },
         "v1.CreatePostResponse": {
             "type": "object",
             "properties": {
@@ -3502,22 +3533,16 @@ const docTemplate = `{
                 "id": {
                     "type": "integer"
                 },
+                "kind": {
+                    "type": "string"
+                },
                 "qid": {
                     "type": "string"
                 },
-                "title": {
+                "sender_address": {
                     "type": "string"
-                }
-            }
-        },
-        "v1.PostRequest": {
-            "type": "object",
-            "required": [
-                "body",
-                "title"
-            ],
-            "properties": {
-                "body": {
+                },
+                "sender_name": {
                     "type": "string"
                 },
                 "title": {

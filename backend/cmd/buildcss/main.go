@@ -1,11 +1,12 @@
-// Package main implements the CSS build helper.
+// Package main implements the static asset build helper.
 //
-// It reads templates/post.css, minifies it
-// with tdewolff/minify, content-addresses the result with xxhash64, writes the
-// fingerprinted asset to static/post.<hash>.css, and generates
-// internal/web/csshash.go (which go:embeds the asset and exposes CSSHash) so the
-// template can reference /static/post.<hash>.css and the handler can serve the
-// embedded bytes with a one-year immutable Cache-Control.
+// It reads templates/post.css and templates/email.js, minifies them
+// with tdewolff/minify, content-addresses each result with xxhash64, writes the
+// fingerprinted assets to internal/web, and generates internal/web/csshash.go
+// and internal/web/jshash.go (which go:embed the assets and expose CSSHash and
+// JSHash) so the templates can reference /static/post.<hash>.css and
+// /static/email.<hash>.js, and the handler can serve the embedded bytes with a
+// one-year immutable Cache-Control.
 //
 // Invoke via `go generate ./internal/web` from the backend module root.
 package main
@@ -16,11 +17,13 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/cespare/xxhash/v2"
 	"github.com/tdewolff/minify/v2"
 	mincss "github.com/tdewolff/minify/v2/css"
+	minjs "github.com/tdewolff/minify/v2/js"
 )
 
 const (
@@ -37,42 +40,107 @@ func main() {
 		die("%v (%s)", err, moduleRootNote)
 	}
 
-	cssPath := filepath.Join(root, "templates", "post.css")
-	cssSource, err := os.ReadFile(cssPath)
-	if err != nil {
-		die("read css source %s: %v", cssPath, err)
-	}
-
-	minified, err := minifyCSS(strings.TrimSpace(string(cssSource)))
-	if err != nil {
-		die("minify css: %v", err)
-	}
-	// Trailing newline for POSIX file convention; included in the hash so
-	// CSSHash matches the embedded bytes exactly.
-	minified = append(minified, '\n')
-
-	hash := fmt.Sprintf("%016x", xxhash.Sum64String(string(minified)))
-
 	webDir := filepath.Join(root, "internal", "web")
 	if err := os.MkdirAll(webDir, 0o755); err != nil {
 		die("create web dir: %v", err)
 	}
-	cssFile := filepath.Join(webDir, "post."+hash+".css")
-	if err := os.WriteFile(cssFile, minified, 0o644); err != nil {
-		die("write css asset: %v", err)
+
+	cssAsset, err := buildAsset(root, asset{
+		name:      "css",
+		noun:      "CSS",
+		source:    filepath.Join("templates", "post.css"),
+		fileStem:  "post",
+		ext:       ".css",
+		minify:    minifyCSS,
+		goVar:     "CSS",
+		goPackage: "css",
+	})
+	if err != nil {
+		die("%v", err)
+	}
+	jsAsset, err := buildAsset(root, asset{
+		name:      "js",
+		noun:      "JavaScript",
+		source:    filepath.Join("templates", "email.js"),
+		fileStem:  "email",
+		ext:       ".js",
+		minify:    minifyJS,
+		goVar:     "JS",
+		goPackage: "js",
+	})
+	if err != nil {
+		die("%v", err)
 	}
 
-	removed := removeStaleAssets(webDir, filepath.Base(cssFile))
+	removed := removeStaleAssets(webDir, filepath.Base(cssAsset.file), filepath.Base(jsAsset.file))
 
-	if err := writeCSSHashGo(webDir, hash); err != nil {
-		die("write csshash.go: %v", err)
+	for _, a := range []builtAsset{cssAsset, jsAsset} {
+		if err := writeHashGo(webDir, a); err != nil {
+			die("write %s: %v", a.goFile, err)
+		}
+		rel, _ := filepath.Rel(root, a.file)
+		fmt.Printf("buildcss: wrote %s (%d bytes, hash %s)\n", filepath.ToSlash(rel), len(a.content), a.hash)
 	}
-
-	rel, _ := filepath.Rel(root, cssFile)
-	fmt.Printf("buildcss: wrote %s (%d bytes, hash %s)\n", filepath.ToSlash(rel), len(minified), hash)
 	if removed > 0 {
-		fmt.Printf("buildcss: removed %d stale css asset(s)\n", removed)
+		fmt.Printf("buildcss: removed %d stale asset(s)\n", removed)
 	}
+}
+
+// asset describes a static asset: its source under the module root, the name
+// it is served and embedded under, and how it is minified.
+type asset struct {
+	// name is the lowercase name build messages use, noun how the generated
+	// Go file names the asset, and goPackage the lowercase prefix of its
+	// embedded bytes variable.
+	name      string
+	noun      string
+	source    string
+	fileStem  string
+	ext       string
+	minify    func(string) ([]byte, error)
+	goVar     string
+	goPackage string
+}
+
+// builtAsset is an asset after minification.
+type builtAsset struct {
+	asset
+	file    string
+	content []byte
+	hash    string
+	goFile  string
+}
+
+func buildAsset(root string, a asset) (builtAsset, error) {
+	source, err := os.ReadFile(filepath.Join(root, a.source))
+	if err != nil {
+		return builtAsset{}, fmt.Errorf("read %s source %s: %w", a.name, a.source, err)
+	}
+	content, err := a.minify(strings.TrimSpace(string(source)))
+	if err != nil {
+		return builtAsset{}, fmt.Errorf("minify %s: %w", a.name, err)
+	}
+	// Trailing newline for POSIX file convention; included in the hash so the
+	// exposed hash matches the embedded bytes exactly.
+	content = append(content, '\n')
+
+	hash := fmt.Sprintf("%016x", xxhash.Sum64String(string(content)))
+	webDir := filepath.Join(root, "internal", "web")
+	file := filepath.Join(webDir, a.fileStem+"."+hash+a.ext)
+	if err := os.WriteFile(file, content, 0o644); err != nil {
+		return builtAsset{}, fmt.Errorf("write %s asset: %w", a.name, err)
+	}
+	return builtAsset{asset: a, file: file, content: content, hash: hash, goFile: strings.ToLower(a.goVar) + "hash.go"}, nil
+}
+
+func minifyJS(js string) ([]byte, error) {
+	m := minify.New()
+	m.AddFunc("text/javascript", minjs.Minify)
+	var buf bytes.Buffer
+	if err := m.Minify("text/javascript", &buf, strings.NewReader(js)); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
 }
 
 func minifyCSS(css string) ([]byte, error) {
@@ -85,17 +153,26 @@ func minifyCSS(css string) ([]byte, error) {
 	return buf.Bytes(), nil
 }
 
-// removeStaleAssets deletes any post.*.css in webDir other than current, so
-// content-address renames don't leave orphaned old-hash files behind.
-func removeStaleAssets(webDir, current string) int {
+// removeStaleAssets deletes any asset in webDir that no current hash names
+// (post.*.css, email.*.js), so content-address renames don't leave orphaned
+// old-hash files behind.
+func removeStaleAssets(webDir string, current ...string) int {
 	entries, err := os.ReadDir(webDir)
 	if err != nil {
 		die("read web dir for stale cleanup: %v", err)
 	}
+	stale := func(name string) bool {
+		css := strings.HasPrefix(name, "post.") && strings.HasSuffix(name, ".css")
+		js := strings.HasPrefix(name, "email.") && strings.HasSuffix(name, ".js")
+		if !css && !js {
+			return false
+		}
+		return !slices.Contains(current, name)
+	}
 	removed := 0
 	for _, e := range entries {
 		name := e.Name()
-		if !strings.HasPrefix(name, "post.") || !strings.HasSuffix(name, ".css") || name == current {
+		if !stale(name) {
 			continue
 		}
 		if err := os.Remove(filepath.Join(webDir, name)); err != nil {
@@ -123,28 +200,29 @@ func findModuleRoot() (string, error) {
 	}
 }
 
-func writeCSSHashGo(webDir, hash string) error {
-	cssFile := "post." + hash + ".css"
+// writeHashGo generates the Go file embedding an asset and exposing its hash.
+func writeHashGo(webDir string, a builtAsset) error {
+	fileName := filepath.Base(a.file)
 	content := fmt.Sprintf(`// Code generated by buildcss; DO NOT EDIT.
 
 // Package web exposes build-time, content-addressed static assets and build
-// metadata for the rendered HTML shell. The CSS asset is minified at build
+// metadata for the rendered HTML shell. The %[2]s asset is minified at build
 // time (see cmd/buildcss), go:embedded into the binary, and served at a
 // content-hashed URL so it can be cached with Cache-Control: immutable.
 package web
 
 import _ "embed"
 
-// CSSHash is the xxhash64 of the minified CSS, used in the asset URL
-// (/static/post.<CSSHash>.css) for cache busting.
-var CSSHash = %q
+// %[1]vHash is the xxhash64 of the minified %[2]s, used in the asset URL
+// (/static/%[5]s.<%[1]vHash>%[6]s) for cache busting.
+var %[1]vHash = %[7]q
 
-//go:embed %s
-var cssBytes []byte
+//go:embed %[3]s
+var %[4]vBytes []byte
 
-// CSSBytes returns the minified CSS asset bytes.
-func CSSBytes() []byte { return cssBytes }
-`, hash, cssFile)
+// %[1]vBytes returns the minified %[2]s asset bytes.
+func %[1]vBytes() []byte { return %[4]vBytes }
+`, a.goVar, a.noun, fileName, a.goPackage, a.fileStem, a.ext, a.hash)
 
-	return os.WriteFile(filepath.Join(webDir, "csshash.go"), []byte(content), 0o644)
+	return os.WriteFile(filepath.Join(webDir, a.goFile), []byte(content), 0o644)
 }

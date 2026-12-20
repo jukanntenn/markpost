@@ -85,9 +85,9 @@ No text from the message is ever `lark_md` or `markdown`. The Markdown post's ca
 
 ## Configuration
 
-| Key                      | Default    | Meaning                                                      |
-| ------------------------ | ---------- | ------------------------------------------------------------ |
-| `[post] email_max_bytes` | `10485760` | Maximum size of a decoded message, in bytes; `0` = unlimited |
+| Key                      | Default | Meaning                                                      |
+| ------------------------ | ------- | ------------------------------------------------------------ |
+| `[post] email_max_bytes` | `32768` | Maximum size of a decoded message, in bytes; `0` = unlimited |
 
 ## Testing
 
@@ -95,4 +95,3 @@ No text from the message is ever `lark_md` or `markdown`. The Markdown post's ca
 - `backend/internal/infra/post_email_repo_test.go` — the transactional insert, the unique index, the CHECK constraints, cascade delete, the sender preload in lists.
 - `backend/internal/service/delivery/feishu_email_test.go` — the email card's exact JSON, the notify-type colours, the unchanged Markdown card, the delivery path without and with an email reader.
 - `backend/internal/api/rest/v1/post_email_test.go` — the differential test that a request without `kind` behaves as it did before kinds, the email request's success and error responses, the page, the raw download.
-- `devops/mailrise/markpost_bridge_test.py` — the mailrise bridge, run inside the mailrise image as described in [the email notifications guide](../../docs/email-notifications.md).

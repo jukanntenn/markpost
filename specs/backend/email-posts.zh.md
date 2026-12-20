@@ -85,9 +85,9 @@
 
 ## 配置
 
-| 键                       | 默认值     | 含义                                 |
-| ------------------------ | ---------- | ------------------------------------ |
-| `[post] email_max_bytes` | `10485760` | 解码后邮件的最大字节数；`0` 表示不限 |
+| 键                       | 默认值  | 含义                                 |
+| ------------------------ | ------- | ------------------------------------ |
+| `[post] email_max_bytes` | `32768` | 解码后邮件的最大字节数；`0` 表示不限 |
 
 ## 测试
 
@@ -95,4 +95,3 @@
 - `backend/internal/infra/post_email_repo_test.go`——事务插入、唯一索引、CHECK 约束、级联删除、列表中的发件人预加载。
 - `backend/internal/service/delivery/feishu_email_test.go`——邮件卡片的精确 JSON、notify type 对应的颜色、不变的 Markdown 卡片、有无邮件读取器时的投递路径。
 - `backend/internal/api/rest/v1/post_email_test.go`——差分测试，验证不带 `kind` 的请求行为与 kind 出现之前一致，以及邮件请求的成功与错误响应、页面、原始邮件下载。
-- `devops/mailrise/markpost_bridge_test.py`——mailrise 桥接文件，在 mailrise 镜像内运行，方法见[邮件通知指南](../../docs/email-notifications.zh.md)。

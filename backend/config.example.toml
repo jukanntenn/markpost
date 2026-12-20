@@ -126,8 +126,8 @@
 
 # Maximum size in bytes of the message of an email post, as it arrives on the
 # wire after base64 decoding.  0 = unlimited.
-# [OPTIONAL]  Env: MARKPOST_POST__EMAIL_MAX_BYTES  Default: 10485760 (10 MiB)
-# email_max_bytes = 10485760
+# [OPTIONAL]  Env: MARKPOST_POST__EMAIL_MAX_BYTES  Default: 32768 (32 KiB)
+# email_max_bytes = 32768
 
 # Days before a post expires and becomes eligible for pruning
 # (via the prune_expired_posts command).  0 = never expire.

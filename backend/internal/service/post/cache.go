@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"time"
 
+	"markpost/internal/domain/post"
 	"markpost/internal/web"
 
 	"github.com/dgraph-io/ristretto"
@@ -19,6 +20,10 @@ type renderResult struct {
 	body      string
 	etag      string
 	createdAt time.Time
+	// kind is the post kind the variant was rendered for; for an email post's
+	// HTML variant, email carries the page data the handler templates.
+	kind  post.Kind
+	email *RenderedEmail
 }
 
 // renderCache abstracts the in-process render cache so it can be disabled or

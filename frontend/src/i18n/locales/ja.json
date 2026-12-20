@@ -275,6 +275,10 @@
     "empty": "投稿はまだありません",
     "emptyHint": "Post Key で投稿を送信",
     "time": "時間",
+    "kind": {
+      "email": "メール"
+    },
+    "emailFrom": "差出人：{sender}",
     "pagination": {
       "prev": "前へ",
       "next": "次へ",

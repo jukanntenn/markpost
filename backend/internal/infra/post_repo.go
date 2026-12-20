@@ -22,15 +22,24 @@ func NewPostRepository(db *gorm.DB) post.Repository {
 	return &PostRepository{db: db}
 }
 
+// newPostQID mints a post's public identifier.
+func newPostQID() (string, error) {
+	qid, err := gonanoid.New()
+	if err != nil {
+		return "", err
+	}
+	return "p-" + qid, nil
+}
+
 // Create creates a new post.
 func (r *PostRepository) Create(ctx context.Context, title, body string, userID int) (*post.Post, error) {
-	qid, err := gonanoid.New()
+	qid, err := newPostQID()
 	if err != nil {
 		return nil, err
 	}
 
 	p := post.Post{
-		QID:    "p-" + qid,
+		QID:    qid,
 		Title:  title,
 		Body:   body,
 		UserID: userID,
@@ -78,7 +87,8 @@ func (r *PostRepository) CountByUserID(ctx context.Context, userID int) (int64, 
 // GetByUserID retrieves posts for a specific user with pagination. search
 // filters by title/body (B3.3/F.5 user posts search).
 func (r *PostRepository) GetByUserID(ctx context.Context, userID int, search string, offset int, limit int) ([]post.Post, error) {
-	query := applySearch(r.db.Model(&post.Post{}).Where("user_id = ?", userID), search, "title", "body").Order("created_at DESC, id DESC")
+	query := preloadEmailSender(applySearch(r.db.Model(&post.Post{}).Where("user_id = ?", userID), search, "title", "body")).
+		Order("created_at DESC, id DESC")
 	return findMany[post.Post](ctx, query, offset, limit, "GetByUserID")
 }
 
@@ -86,6 +96,14 @@ func (r *PostRepository) GetByUserID(ctx context.Context, userID int, search str
 func (r *PostRepository) CountByUserIDSearch(ctx context.Context, userID int, search string) (int64, error) {
 	query := applySearch(r.db.Model(&post.Post{}).Where("user_id = ?", userID), search, "title", "body")
 	return countQuery(ctx, query, "CountByUserIDSearch")
+}
+
+// preloadEmailSender loads the sender fields of the email posts in a list,
+// and nothing else of their messages.
+func preloadEmailSender(query *gorm.DB) *gorm.DB {
+	return query.Preload("Email", func(db *gorm.DB) *gorm.DB {
+		return db.Select("post_id", "from_name", "from_address")
+	})
 }
 
 func (r *PostRepository) searchQuery(search string) *gorm.DB {
@@ -96,7 +114,7 @@ func (r *PostRepository) searchQuery(search string) *gorm.DB {
 // username is non-empty, only posts by a user with that username are returned
 // (F.9 admin 帖子用户筛选).
 func (r *PostRepository) ListAll(ctx context.Context, search, username string, offset int, limit int) ([]post.Post, error) {
-	query := r.searchQuery(search).Preload("User").Order("created_at DESC, id DESC")
+	query := preloadEmailSender(r.searchQuery(search).Preload("User")).Order("created_at DESC, id DESC")
 	if username != "" {
 		query = query.Joins("JOIN users ON users.id = posts.user_id").
 			Where("users.username ILIKE ?", likeContains(username))

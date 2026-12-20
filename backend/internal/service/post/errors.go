@@ -24,6 +24,25 @@ var (
 			return strconv.Itoa(config.Get().Post.TitleMaxLength)
 		},
 	}
+	// ErrEmailUnparseable: the submitted bytes are not an RFC 5322 message.
+	ErrEmailUnparseable = &service.ErrCode{
+		Value:   "email_unparseable",
+		HTTP:    422,
+		Message: &i18n.Message{ID: "error.validation_email_unparseable", Other: "{{.Field}} is not an RFC 5322 message"},
+	}
+	// ErrEmailSize bounds the decoded size of a submitted message
+	// (config.Post.EmailMaxBytes).
+	ErrEmailSize = &service.ErrCode{
+		Value:   "email_too_large",
+		HTTP:    422,
+		Message: &i18n.Message{ID: "error.validation_emailsize", Other: "{{.Field}} exceeds the maximum of {{.Max}} bytes"},
+		// Placeholder, ParamProvider — like ErrBodySize, the emailsize validator
+		// returns an empty Param().
+		Placeholder: "Max",
+		ParamProvider: func() string {
+			return strconv.FormatInt(int64(config.Get().Post.EmailMaxBytes), 10)
+		},
+	}
 	ErrBodySize = &service.ErrCode{
 		Value:       "body_too_large",
 		HTTP:        422,

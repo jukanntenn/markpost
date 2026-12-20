@@ -117,12 +117,16 @@ type CreatePostResponse struct {
 	ID string `json:"id"`
 }
 
-// PostListItem represents a single post entry in a paginated post list.
+// PostListItem represents a single post entry in a paginated post list. The
+// sender fields are present for email posts only.
 type PostListItem struct {
-	ID        int       `json:"id"`
-	QID       string    `json:"qid"`
-	Title     string    `json:"title"`
-	CreatedAt time.Time `json:"created_at"`
+	ID            int       `json:"id"`
+	QID           string    `json:"qid"`
+	Title         string    `json:"title"`
+	Kind          string    `json:"kind"`
+	SenderName    string    `json:"sender_name,omitempty"`
+	SenderAddress string    `json:"sender_address,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
 }
 
 // PostsListResponse is the flat paginated list returned by GET /api/v1/posts.
@@ -140,19 +144,60 @@ type PostsQuery struct {
 	Search string `form:"search"`
 }
 
-// PostRequest represents the request body for creating a new post.
+// PostRequest represents the request body for creating a new markdown post.
+// A request that names no kind is bound as this type, so a caller that predates
+// post kinds is validated exactly as it was.
 type PostRequest struct {
 	Title string `json:"title" binding:"required,titlesize"`
 	Body  string `json:"body" binding:"required,bodysize"`
 }
 
+// PostKindProbe reads only the kind of a create request. The kind decides
+// which type the rest of the body is bound as, so it is read before anything
+// is validated.
+type PostKindProbe struct {
+	Kind json.RawMessage `json:"kind"`
+}
+
+// EmailPostRequest represents the request body for creating an email post.
+// Raw is the RFC 5322 message, base64-encoded: a JSON string cannot carry the
+// bytes of a message in an 8-bit charset.
+type EmailPostRequest struct {
+	Kind       string `json:"kind" binding:"required,oneof=email"`
+	Raw        string `json:"raw" binding:"required,base64,emailsize"`
+	NotifyType string `json:"notify_type" binding:"omitempty,oneof=info success warning failure"`
+}
+
+// CreatePostBody documents the body of a create request for either post kind.
+// OpenAPI 2 has no union, so the two shapes are listed side by side: a
+// markdown post carries title and body, with kind absent or "markdown"; an
+// email post carries kind "email", raw and an optional notify_type.
+type CreatePostBody struct {
+	Kind string `json:"kind" example:"email"`
+	// Title is the title of a markdown post.
+	Title string `json:"title" example:"Weekly notes"`
+	// Body is the markdown document of a markdown post.
+	Body string `json:"body" example:"Hello **world**"`
+	// Raw is the RFC 5322 message of an email post, base64-encoded.
+	Raw string `json:"raw" example:"RnJvbTogR3JhZmFuYSA8Z3JhZmFuYUBleGFtcGxlLmNvbT4="`
+	// NotifyType is the severity an email arrived with, colouring its Feishu
+	// card: info (the default), success, warning or failure.
+	NotifyType string `json:"notify_type" example:"warning"`
+}
+
 func newPostListItem(p post.Post) PostListItem {
-	return PostListItem{
+	item := PostListItem{
 		ID:        p.ID,
 		QID:       p.QID,
 		Title:     p.Title,
+		Kind:      string(p.Kind),
 		CreatedAt: p.CreatedAt,
 	}
+	if p.Email != nil {
+		item.SenderName = p.Email.FromName
+		item.SenderAddress = p.Email.FromAddress
+	}
+	return item
 }
 
 // --- Delivery types ---

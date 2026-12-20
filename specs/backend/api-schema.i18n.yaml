@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/backend/api-schema.md
-api-schema.md: 9dd4f0bccc52aac7e828d0bbe206b4778daf6008
-api-schema.zh.md: 71678610624dd58156fa9fb707d095daee225e10
+api-schema.md: 7a3a48ec4d5488d3d1409df90fa95f9f0d47da6e
+api-schema.zh.md: 1ec86f9fc24a8a62f49d8d1212101b2a3a5a2f10

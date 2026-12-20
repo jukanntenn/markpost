@@ -11,6 +11,7 @@
 ```mermaid
 erDiagram
     users ||--o{ posts : "has"
+    posts ||--|| post_emails : "message"
     users ||--o{ channels : "has"
     users ||--o{ refresh_tokens : "references"
 
@@ -25,6 +26,13 @@ erDiagram
         int id PK
         string qid UK
         int user_id FK
+    }
+
+    post_emails {
+        int post_id PK
+        int user_id FK
+        string message_id
+        binary raw_mime
     }
 
     refresh_tokens {
@@ -85,17 +93,40 @@ erDiagram
 
 ### `posts`
 
-定义于 `internal/domain/post/post.go`。存储用户文章，正文为 Markdown 内容。
+定义于 `internal/domain/post/post.go`。存储两种 kind 的用户文章：Markdown 文档（`kind = markdown`）与邮件（`kind = email`）。
 
-| Go 字段     | 数据库列     | 类型                   | 可空 | 默认值  | 约束                                   | 说明                             |
-| ----------- | ------------ | ---------------------- | ---- | ------- | -------------------------------------- | -------------------------------- |
-| `ID`        | `id`         | integer auto-increment | 否   | —       | PK                                     | 主键                             |
-| `QID`       | `qid`        | varchar                | 否   | —       | unique                                 | 带前缀的唯一公开标识，供外部引用 |
-| `Title`     | `title`      | varchar                | 否   | —       | —                                      | 文章标题                         |
-| `Body`      | `body`       | text                   | 否   | —       | —                                      | Markdown 正文                    |
-| `UserID`    | `user_id`    | integer                | 否   | —       | FK → `users`，ON DELETE CASCADE，index | 文章作者                         |
-| `CreatedAt` | `created_at` | timestamp              | 否   | `now()` | —                                      | 记录创建时间（自动）             |
-| `UpdatedAt` | `updated_at` | timestamp              | 否   | `now()` | —                                      | 记录最后更新时间（自动）         |
+| Go 字段     | 数据库列     | 类型                   | 可空 | 默认值       | 约束                                   | 说明                                                                                     |
+| ----------- | ------------ | ---------------------- | ---- | ------------ | -------------------------------------- | ---------------------------------------------------------------------------------------- |
+| `ID`        | `id`         | integer auto-increment | 否   | —            | PK                                     | 主键                                                                                     |
+| `QID`       | `qid`        | varchar                | 否   | —            | unique                                 | 带前缀的唯一公开标识，供外部引用                                                         |
+| `Title`     | `title`      | varchar                | 否   | —            | —                                      | 文章标题                                                                                 |
+| `Body`      | `body`       | text                   | 否   | —            | —                                      | Markdown 文档，或邮件文章的纯文本摘要                                                    |
+| `Kind`      | `kind`       | varchar(32)            | 否   | `'markdown'` | CHECK：`markdown` 或 `email`           | 文章 kind；邮件文章对应一行 `post_emails`（见 [email-posts.zh.md](./email-posts.zh.md)） |
+| `UserID`    | `user_id`    | integer                | 否   | —            | FK → `users`，ON DELETE CASCADE，index | 文章作者                                                                                 |
+| `CreatedAt` | `created_at` | timestamp              | 否   | `now()`      | —                                      | 记录创建时间（自动）                                                                     |
+| `UpdatedAt` | `updated_at` | timestamp              | 否   | `now()`      | —                                      | 记录最后更新时间（自动）                                                                 |
+
+<a id="post_emails"></a>
+
+### `post_emails`
+
+定义于 `internal/domain/post/email.go`。邮件文章的邮件部分：每个 `kind = email` 的文章恰好一行，保存存储的邮件及其页面与飞书卡片要展示的头部字段。它与文章在同一事务中插入（`CreateEmail`）。各字段的来源规定于 [email-posts.zh.md](./email-posts.zh.md)。
+
+| Go 字段       | 数据库列       | 类型        | 可空 | 默认值   | 约束                                           | 说明                                                                                                |
+| ------------- | -------------- | ----------- | ---- | -------- | ---------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `PostID`      | `post_id`      | integer     | 否   | —        | PK，FK → `posts`，ON DELETE CASCADE            | 这封邮件所属的文章                                                                                  |
+| `UserID`      | `user_id`      | integer     | 否   | —        | FK → `users`，ON DELETE CASCADE                | 归属用户；与 `message_id` 一起，在 `message_id <> ''` 的行上唯一（`post_emails_user_message_uidx`） |
+| `MessageID`   | `message_id`   | text        | 否   | `''`     | —                                              | 去掉尖括号的 `Message-ID`；邮件没有该字段时为空                                                     |
+| `RawMIME`     | `raw_mime`     | bytea       | 否   | —        | lz4 列压缩                                     | 存储的 RFC 5322 邮件                                                                                |
+| `Subject`     | `subject`      | text        | 否   | `''`     | —                                              | 完整主题，不同于被截断的 `posts.title`                                                              |
+| `FromName`    | `from_name`    | text        | 否   | `''`     | —                                              | 发件人显示名                                                                                        |
+| `FromAddress` | `from_address` | text        | 否   | `''`     | —                                              | 发件人地址                                                                                          |
+| `ToAddrs`     | `to_addrs`     | text        | 否   | `''`     | —                                              | 页面展示形式的 `To`，以逗号分隔                                                                     |
+| `CcAddrs`     | `cc_addrs`     | text        | 否   | `''`     | —                                              | 页面展示形式的 `Cc`，以逗号分隔                                                                     |
+| `SentAt`      | `sent_at`      | timestamptz | 是   | —        | —                                              | `Date` 头部；缺失时为 NULL                                                                          |
+| `NotifyType`  | `notify_type`  | varchar(16) | 否   | `'info'` | CHECK：`info`、`success`、`warning`、`failure` | 中继赋予的严重级别；决定飞书卡片标题栏的颜色                                                        |
+| `CreatedAt`   | `created_at`   | timestamptz | 否   | —        | —                                              | 记录创建时间（自动）                                                                                |
+| `UpdatedAt`   | `updated_at`   | timestamptz | 否   | —        | —                                              | 记录最后更新时间（自动）                                                                            |
 
 <a id="refresh_tokens"></a>
 
@@ -156,7 +187,7 @@ erDiagram
 
 ### 1. 主键
 
-所有表使用自增整数主键。业务表（`users`、`posts`、`channels`）用 `int`。令牌与安全表（`refresh_tokens`、`token_blacklist`）用 `int64`，以承载更高的写入量。
+所有表使用自增整数主键。业务表（`users`、`posts`、`post_emails`、`channels`）用 `int`。令牌与安全表（`refresh_tokens`、`token_blacklist`）用 `int64`，以承载更高的写入量。
 
 <a id="2-timestamps"></a>
 
@@ -192,7 +223,7 @@ schema 变更通过 `golang-migrate` 与 `internal/infra/migrations/` 中的版�
 
 ### 7. 表命名
 
-没有显式 `TableName()` 方法的表使用 GORM 默认复数命名（如 `users`、`posts`、`channels`）。定义了 `TableName()` 的表在 model struct 中显式指定表名（如 `refresh_tokens`、`token_blacklist`）。
+没有显式 `TableName()` 方法的表使用 GORM 默认复数命名（如 `users`、`posts`、`channels`）。定义了 `TableName()` 的表在 model struct 中显式指定表名（如 `refresh_tokens`、`token_blacklist`、`post_emails`）。
 
 ---
 

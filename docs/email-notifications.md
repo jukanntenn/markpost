@@ -2,7 +2,7 @@
 
 English | [中文](email-notifications.zh.md)
 
-markpost turns a machine email — a Grafana alert, a CI result, a backup report — into a rendered page and a Feishu card that links to it. mailrise hands the message over: a recipient whose mailrise configuration names a markpost address is relayed to markpost, and every other recipient keeps its direct apprise notification. This guide covers wiring mailrise to markpost, the markpost address, verification and troubleshooting. What markpost does with the message is specified in [the email posts spec](../specs/backend/email-posts.md); why it does it that way is in [the email posts RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.md).
+markpost turns a machine email — a Grafana alert, a CI result, a backup report — into a rendered page and a Feishu card that links to it. mailrise hands the message over: a recipient whose mailrise configuration names a markpost address is relayed to markpost, and every other recipient keeps its direct apprise notification. This guide covers routing a recipient to markpost, the markpost address, verification and troubleshooting. What markpost does with the message is specified in [the email posts spec](../specs/backend/email-posts.md); why it does it that way is in [the email posts RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.md).
 
 ## Before routing a recipient to markpost
 
@@ -22,50 +22,23 @@ The address is the Apprise URL `markpost://<post-key>@<host>[:<port>]`, where `<
 
 A `?scheme=http` or `?scheme=https` query overrides the port rule, for an instance served over HTTPS on another port or over HTTP on 443. The environments are described in [the deployment guide](deployment.md).
 
-## Wire mailrise
+## Route a recipient to markpost
 
-mailrise loads the bridge through `import_code`, one of its own extension points, and is not modified. The bridge is [`devops/mailrise/markpost_bridge.py`](../devops/mailrise/markpost_bridge.py) in this repository; it is tested against the mailrise image below, so run that image by digest.
+The mailrise deployment is owned by the devops ops repo, whose `mailrise` role deploys markpost support with mailrise itself: a recipient whose configuration names a markpost address is relayed, and every other recipient is notified directly. To relay a recipient, name the markpost address in its `urls` — in the role's `mailrise_configs`, or in a `mailrise.conf` rendered by hand:
 
-1. Put `markpost_bridge.py` where the mailrise container can read it, beside `mailrise.conf`.
+```yaml
+configs:
+  grafana:
+    urls:
+      - markpost://mpk-REPLACE-WITH-POST-KEY@192.168.5.200:8089
+  "*@*":
+    urls:
+      - <the Apprise URL of the direct notification>
+```
 
-   ```yaml
-   services:
-     mailrise:
-       image: yoryan/mailrise:latest@sha256:0b8b1ce3447c83b625c9e8896cd9c3db0205590f92ce4d4adaae69729830f52b
-       volumes:
-         - ./mailrise.conf:/etc/mailrise.conf:ro
-         - ./markpost_bridge.py:/etc/mailrise/markpost_bridge.py:ro
-       ports:
-         - "8025:8025"
-   ```
-
-2. Load the bridge and name a markpost address under each recipient to relay.
-
-   ```yaml
-   import_code: "/etc/mailrise/markpost_bridge.py"
-   configs:
-     grafana:
-       urls:
-         - markpost://mpk-REPLACE-WITH-POST-KEY@192.168.5.200:8089
-     "*@*":
-       urls:
-         - <the Apprise URL of the direct notification>
-   ```
-
-   The recipient keys are mailrise's own address rules: `grafana` matches `grafana@mailrise.xyz`, and the suffix of the local part still decides the notify type — `grafana.failure@…` arrives as `failure`. A recipient may list a markpost address and other URLs together; the other URLs still get the direct notification.
-
-3. Restart mailrise. It logs `Discovered a custom router` and then `Loaded configuration with <n> recipient(s)`; an address it cannot read stops it at startup with `Invalid markpost address`.
+The recipient keys are mailrise's own address rules: `grafana` matches `grafana@mailrise.xyz`, and the suffix of the local part still decides the notify type — `grafana.failure@…` arrives as `failure`. A recipient may list a markpost address and other URLs together; the other URLs still get the direct notification. mailrise reads its configuration at startup: an address it cannot read stops it with `Invalid markpost address`.
 
 ## Verify
-
-Run the bridge's tests in the mailrise image, from the repository root:
-
-```bash
-docker run --rm --entrypoint python \
-  -v "$PWD/devops/mailrise:/bridge:ro" -w /bridge \
-  yoryan/mailrise:latest@sha256:0b8b1ce3447c83b625c9e8896cd9c3db0205590f92ce4d4adaae69729830f52b \
-  -m unittest -v markpost_bridge_test
-```
 
 Send a message through mailrise to a relayed recipient; `send_message` raises on any reply but `250`:
 

@@ -2,7 +2,7 @@
 
 [English](email-notifications.md) | 中文
 
-markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告——变成一个渲染后的页面，以及一张链接到该页面的飞书卡片。邮件由 mailrise 交出：mailrise 配置里写了 markpost 地址的收件人被转投给 markpost，其余收件人照旧收到直投的 apprise 通知。本指南涵盖如何把 mailrise 接到 markpost、markpost 地址、验证与排障。markpost 如何处理这封邮件，见[邮件文章规范](../specs/backend/email-posts.zh.md)；为何这样处理，见[邮件文章 RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.zh.md)。
+markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告——变成一个渲染后的页面，以及一张链接到该页面的飞书卡片。邮件由 mailrise 交出：mailrise 配置里写了 markpost 地址的收件人被转投给 markpost，其余收件人照旧收到直投的 apprise 通知。本指南涵盖如何把一个收件人转给 markpost、markpost 地址、验证与排障。markpost 如何处理这封邮件，见[邮件文章规范](../specs/backend/email-posts.zh.md)；为何这样处理，见[邮件文章 RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.zh.md)。
 
 ## 把收件人转到 markpost 之前
 
@@ -22,50 +22,23 @@ markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告—
 
 `?scheme=http` 或 `?scheme=https` 查询参数可以覆盖端口规则，用于在其他端口上提供 HTTPS、或在 443 上提供 HTTP 的实例。各环境的说明见[部署指南](deployment.zh.md)。
 
-## 接入 mailrise
+## 把收件人转给 markpost
 
-mailrise 通过它自己的扩展点之一 `import_code` 加载桥接文件，本身不做修改。桥接文件是本仓库中的 [`devops/mailrise/markpost_bridge.py`](../devops/mailrise/markpost_bridge.py)；它针对下面这个 mailrise 镜像测试，因此请按 digest 运行该镜像。
+mailrise 部署由 devops ops 仓库维护，其中的 `mailrise` role 在部署 mailrise 的同时带上 markpost 支持：配置里写了 markpost 地址的收件人被转投，其余收件人照旧收到直接通知。要转投一个收件人，就在它的 `urls` 里写上 markpost 地址——写进 role 的 `mailrise_configs`，或写进手工渲染的 `mailrise.conf`：
 
-1. 把 `markpost_bridge.py` 放到 mailrise 容器能读取的位置，与 `mailrise.conf` 并列。
+```yaml
+configs:
+  grafana:
+    urls:
+      - markpost://mpk-REPLACE-WITH-POST-KEY@192.168.5.200:8089
+  "*@*":
+    urls:
+      - <the Apprise URL of the direct notification>
+```
 
-   ```yaml
-   services:
-     mailrise:
-       image: yoryan/mailrise:latest@sha256:0b8b1ce3447c83b625c9e8896cd9c3db0205590f92ce4d4adaae69729830f52b
-       volumes:
-         - ./mailrise.conf:/etc/mailrise.conf:ro
-         - ./markpost_bridge.py:/etc/mailrise/markpost_bridge.py:ro
-       ports:
-         - "8025:8025"
-   ```
-
-2. 加载桥接文件，并在每个要转投的收件人下写上 markpost 地址。
-
-   ```yaml
-   import_code: "/etc/mailrise/markpost_bridge.py"
-   configs:
-     grafana:
-       urls:
-         - markpost://mpk-REPLACE-WITH-POST-KEY@192.168.5.200:8089
-     "*@*":
-       urls:
-         - <the Apprise URL of the direct notification>
-   ```
-
-   收件人键沿用 mailrise 自己的地址规则：`grafana` 匹配 `grafana@mailrise.xyz`，本地部分的后缀仍然决定 notify type——`grafana.failure@…` 以 `failure` 到达。一个收件人可以同时列出 markpost 地址与其他 URL；其他 URL 仍会收到直投通知。
-
-3. 重启 mailrise。它会记录 `Discovered a custom router`，随后是 `Loaded configuration with <n> recipient(s)`；无法读取的地址会在启动时以 `Invalid markpost address` 使它停止。
+收件人键沿用 mailrise 自己的地址规则：`grafana` 匹配 `grafana@mailrise.xyz`，本地部分的后缀仍然决定 notify type——`grafana.failure@…` 以 `failure` 到达。一个收件人可以同时列出 markpost 地址与其他 URL；其他 URL 仍会收到直投通知。mailrise 在启动时读取自己的配置：无法读取的地址会以 `Invalid markpost address` 使它停止。
 
 ## 验证
-
-在 mailrise 镜像内运行桥接文件的测试，在仓库根目录执行：
-
-```bash
-docker run --rm --entrypoint python \
-  -v "$PWD/devops/mailrise:/bridge:ro" -w /bridge \
-  yoryan/mailrise:latest@sha256:0b8b1ce3447c83b625c9e8896cd9c3db0205590f92ce4d4adaae69729830f52b \
-  -m unittest -v markpost_bridge_test
-```
 
 经 mailrise 向一个被转投的收件人发送一封邮件；除 `250` 以外的任何应答都会让 `send_message` 抛出异常：
 

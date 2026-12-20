@@ -20,7 +20,7 @@ Status: implemented
 
 **飞书卡片是一封邮件通知。** 邮件文章的卡片以主题为标题、发件人为副标题、摘要为纯文本（最多五行），在一行小字里给出收件人，标题栏颜色随 `notify_type` 变化。所有取自邮件的字符串都是 `plain_text`，因为 `lark_md` 会把其中的标记解读出来。Markdown 文章的卡片与此前逐字节相同。
 
-**mailrise 通过它自己的扩展点交出邮件。** [`devops/mailrise/markpost_bridge.py`](../../../../devops/mailrise/markpost_bridge.py) 就是 mailrise 的 `import_code` 加载的文件：它子类化内置的 `SimpleRouter`，把 markpost URL 从收件人的 apprise 配置中取出，并把邮件附到一条通知上，该通知指向一个以 `@notify(on="markpost://")` 注册的 apprise 插件。这个插件把邮件投递给 markpost 并报告结果，于是 SMTP 发送方看到的是 `250`，或者一个可以重试的 `450`。不含 markpost URL 的收件人照旧收到通知。mailrise 与 apprise 均未被修改。部署步骤见[邮件通知指南](../../../../docs/email-notifications.zh.md)。
+**mailrise 交出邮件。** 配置里写着 markpost 地址——Apprise URL `markpost://<post-key>@<host>[:<port>]`——的收件人会被 mailrise 转投给 markpost：邮件经由所有文章共同的路由成为一篇邮件文章，SMTP 发送方看到的是 `250`，或者一个可以重试的 `450`。不含 markpost 地址的收件人照旧收到直接通知，mailrise 与 apprise 仍是部署所拉取的原样镜像。收件人的接法见[邮件通知指南](../../../../docs/email-notifications.zh.md)。
 
 ## Alternatives considered
 
@@ -38,12 +38,10 @@ Status: implemented
 
 **为 HTTPS 另设 `markposts://` schema。** 这是 apprise 的惯例（`json://` / `jsons://`），但每个 markpost 地址都得有两种写法，局域网实例仍然是例外。单一 schema 加一条端口规则——未指明 443 以外的端口时用 HTTPS，可用 `?scheme=` 覆盖——让三套部署各只有一种写法。
 
-**桥接文件用 pytest。** 桥接文件只在 mailrise 镜像内运行，该镜像自带 Python 标准库与 apprise，而本仓库自己的 Python 测试用的是 `unittest`。`unittest` 在那里无需安装任何东西即可运行。
-
 ## Consequences
 
 在飞书里难以阅读的 HTML 邮件，如今打开是一个渲染后的页面，并有一张卡片链接到它；纯文本邮件在直投链路上原封不动。mailrise 与 apprise 通过拉取镜像升级。一条路由、一把密钥、一条文章生命周期同时服务两种 kind。
 
-代价是：每一封经转投的邮件都会得到一个公开但未列出的页面，所以只有链接持有者可以阅读的邮件才适合放到 markpost 收件人后面；每篇文章多存储一份原始邮件，上限为 `[post] email_max_bytes`（默认 10 MiB），经压缩，并随文章在保留期与删除时一起离开；`enmime/v2` 带来十三个间接依赖模块；邮件策略的 213 个 CSS 属性固定在 bluemonday v1.0.27，升级时需要重新核对；桥接文件深入到 mailrise 的 `SimpleRouter`、`AppriseNotification` 与 `ConfigFileLoader`，因此它针对 digest 固定的 mailrise 镜像做测试，而不在本仓库的 CI 里。
+代价是：每一封经转投的邮件都会得到一个公开但未列出的页面，所以只有链接持有者可以阅读的邮件才适合放到 markpost 收件人后面；每篇文章多存储一份原始邮件，上限为 `[post] email_max_bytes`（默认 32 KiB），经压缩，并随文章在保留期与删除时一起离开；`enmime/v2` 带来十三个间接依赖模块；邮件策略的 213 个 CSS 属性固定在 bluemonday v1.0.27，升级时需要重新核对。
 
 已知限制：嵌套超过 HTML 解析器 512 个开放元素的标记会回退到文本部分；附件只列出、不逐个提供下载——提供的是原始 `.eml`；Outlook 的 `mso-` 条件声明被丢弃；卡片的颜色来自收件地址的 notify type，而不是邮件本身，因此地址相同的 firing 与 resolved 告警颜色相同——从正文读出状态一事延后处理。

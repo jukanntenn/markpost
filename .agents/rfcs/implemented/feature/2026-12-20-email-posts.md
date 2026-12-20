@@ -20,7 +20,7 @@ An email message becomes a post of a second kind. [`posts.kind`](../../../../spe
 
 **The Feishu card is an email notification.** An email post's card shows the subject as its title, the sender as its subtitle, the excerpt as plain text capped at five lines, the recipient on a notation line, and a header coloured by `notify_type`. Every string taken from the message is `plain_text`, because `lark_md` would read markup out of it. The Markdown post's card is byte-for-byte what it was.
 
-**mailrise hands the message over through its own extension points.** [`devops/mailrise/markpost_bridge.py`](../../../../devops/mailrise/markpost_bridge.py) is what mailrise's `import_code` loads: it subclasses the built-in `SimpleRouter`, takes the markpost URL out of a recipient's Apprise configuration, and attaches the message to a notification addressed to an apprise plugin registered with `@notify(on="markpost://")`. That plugin posts the message to markpost and reports the result, so an SMTP sender sees `250`, or a `450` it retries. Recipients without a markpost URL are notified exactly as before. Neither mailrise nor apprise is modified. Deployment is the procedure in [the email notifications guide](../../../../docs/email-notifications.md).
+**mailrise hands the message over.** A mailrise recipient whose configuration names a markpost address — the Apprise URL `markpost://<post-key>@<host>[:<port>]` — is relayed to markpost: the message becomes an email post on the route every post takes, and the SMTP sender sees `250`, or a `450` it retries. Recipients without a markpost address keep their direct apprise notification, and mailrise and apprise stay the stock images the deployment pulls. Routing a recipient is [the email notifications guide](../../../../docs/email-notifications.md).
 
 ## Alternatives considered
 
@@ -38,12 +38,10 @@ An email message becomes a post of a second kind. [`posts.kind`](../../../../spe
 
 **A separate `markposts://` schema for HTTPS.** The apprise convention (`json://` / `jsons://`), but every markpost address would need two spellings and the LAN instance would still be the odd one out. One schema with a port rule — HTTPS unless a port other than 443 is named, overridable with `?scheme=` — gives each of the three deployments one form.
 
-**pytest for the bridge.** The bridge runs only inside the mailrise image, which ships Python's standard library and apprise, and the repository's own Python tests are `unittest`. `unittest` runs there with nothing installed.
-
 ## Consequences
 
 HTML mail that was unreadable in Feishu opens as a rendered page with a card linking to it, and plain-text mail is untouched on the direct path. mailrise and apprise upgrade by pulling their images. One route, one key and one post lifecycle serve both kinds.
 
-What that costs: every relayed message gets a public, unlisted page, so only mail that a link holder may read belongs behind a markpost recipient; the stored message adds up to `[post] email_max_bytes` (10 MiB by default) per post, compressed, and leaves with the post under retention and deletion; `enmime/v2` brings thirteen indirect modules; the email policy's 213 CSS properties are pinned to bluemonday v1.0.27 and are re-checked when it is upgraded; and the bridge reaches into mailrise's `SimpleRouter`, `AppriseNotification` and `ConfigFileLoader`, so it is tested against the digest-pinned mailrise image rather than in this repository's CI.
+What that costs: every relayed message gets a public, unlisted page, so only mail that a link holder may read belongs behind a markpost recipient; the stored message adds up to `[post] email_max_bytes` (32 KiB by default) per post, compressed, and leaves with the post under retention and deletion; `enmime/v2` brings thirteen indirect modules; and the email policy's 213 CSS properties are pinned to bluemonday v1.0.27 and are re-checked when it is upgraded.
 
 Known limits: markup nested beyond the HTML parser's 512 open elements falls back to the text part; attachments are listed, not served one by one — the original `.eml` is; Outlook's `mso-` conditional declarations are dropped; and the card's colour comes from the recipient address's notify type, not from the message, so a firing and a resolved alert with the same address share a colour — reading the state out of the body is deferred.

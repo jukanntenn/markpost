@@ -10,9 +10,9 @@ import _ "embed"
 
 // CSSHash is the xxhash64 of the minified CSS, used in the asset URL
 // (/static/post.<CSSHash>.css) for cache busting.
-var CSSHash = "ed022ef9634c8c17"
+var CSSHash = "163083b17c7bfd36"
 
-//go:embed post.ed022ef9634c8c17.css
+//go:embed post.163083b17c7bfd36.css
 var cssBytes []byte
 
 // CSSBytes returns the minified CSS asset bytes.

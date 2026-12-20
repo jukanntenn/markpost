@@ -398,6 +398,10 @@ body {
   white-space: nowrap;
 }
 .email .post-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.25rem 1.5rem;
   margin-top: 0;
   border-top: 0;
 }

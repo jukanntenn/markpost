@@ -24,7 +24,7 @@ A `?scheme=http` or `?scheme=https` query overrides the port rule, for an instan
 
 ## Route a recipient to markpost
 
-The mailrise deployment is owned by the devops ops repo, whose `mailrise` role deploys markpost support with mailrise itself: a recipient whose configuration names a markpost address is relayed, and every other recipient is notified directly. To relay a recipient, name the markpost address in its `urls` — in the role's `mailrise_configs`, or in a `mailrise.conf` rendered by hand:
+mailrise relays a recipient whose configuration names a markpost address, and notifies every other recipient directly. To relay a recipient, add the markpost address to its `urls` in `mailrise.conf`:
 
 ```yaml
 configs:

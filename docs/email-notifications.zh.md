@@ -24,7 +24,7 @@ markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告—
 
 ## 把收件人转给 markpost
 
-mailrise 部署由 devops ops 仓库维护，其中的 `mailrise` role 在部署 mailrise 的同时带上 markpost 支持：配置里写了 markpost 地址的收件人被转投，其余收件人照旧收到直接通知。要转投一个收件人，就在它的 `urls` 里写上 markpost 地址——写进 role 的 `mailrise_configs`，或写进手工渲染的 `mailrise.conf`：
+mailrise 会转投配置里写了 markpost 地址的收件人，其余收件人照旧收到直接通知。要转投一个收件人，就在 `mailrise.conf` 里把 markpost 地址加进它的 `urls`：
 
 ```yaml
 configs:

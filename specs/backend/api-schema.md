@@ -122,7 +122,9 @@ Password policy: minimum 8 characters, maximum 72 characters, no complexity requ
 
 **Query params**: `page`, `limit` (default 20, max 100)
 
-**Response**: `{ items: [{ id, qid, title, created_at }], total, page, limit, total_pages }`
+**Response**: `{ items: [{ id, qid, title, kind, sender_name, sender_address, created_at }], total, page, limit, total_pages }`
+
+`kind` is `markdown` or `email`. `sender_name` and `sender_address` are present on email posts only.
 
 ### DELETE /posts/:id
 
@@ -234,22 +236,26 @@ All admin endpoints require JWT authentication + the Admin role.
 
 These endpoints sit outside the `/api/v1` prefix; they are the post-by-email-style external interface. See [api-design.md](../api-design.md) §1.4.
 
-| Method | Path         | Auth               | Description                    |
-| ------ | ------------ | ------------------ | ------------------------------ |
-| POST   | `/:post_key` | PostKey middleware | Create a post via the Post Key |
-| GET    | `/:id`       | —                  | Render a post                  |
+| Method | Path         | Auth               | Description                         |
+| ------ | ------------ | ------------------ | ----------------------------------- |
+| POST   | `/:post_key` | PostKey middleware | Create a post via the Post Key      |
+| GET    | `/:id`       | —                  | Render a post, or return its source |
 
 ### POST /:post_key
 
 Authentication: the `post_key` in the URL path is verified by middleware (resolved to a user).
 
-**Request body**: `title`, `body` (Markdown)
+**Request body** for a Markdown post: `title`, `body` (Markdown). `kind` may be omitted, `null`, or `markdown`.
+
+**Request body** for an email post: `{ "kind": "email", "raw": "<base64 RFC 5322 message>", "notify_type": "info|success|warning|failure" }` — `notify_type` is optional and defaults to `info`. A request without `kind` is validated exactly as it was before post kinds existed.
 
 **Response**: 201 `{ id }`
 
+Email posts — request shapes, validation errors, rendering and the Feishu card — are specified in [email-posts.md](./email-posts.md).
+
 ### GET /:id
 
-**Query params**: `format` — pass `raw` to return Markdown; otherwise an HTML page is returned.
+**Query params**: `format` — pass `raw` to return the post's source: Markdown for a Markdown post, or the stored message of an email post as a `message/rfc822` attachment (`<qid>.eml`). Otherwise an HTML page is returned.
 
 ---
 

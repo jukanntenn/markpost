@@ -150,7 +150,9 @@ Base path: `/api/v1`
 
 **Query params**: `page`、`limit`（默认 20，上限 100）
 
-**Response**: `{ items: [{ id, qid, title, created_at }], total, page, limit, total_pages }`
+**Response**: `{ items: [{ id, qid, title, kind, sender_name, sender_address, created_at }], total, page, limit, total_pages }`
+
+`kind` 取 `markdown` 或 `email`。`sender_name` 与 `sender_address` 仅邮件文章带有。
 
 <a id="delete-postsid"></a>
 
@@ -291,7 +293,7 @@ Base path: `/api/v1`
 | Method | Path         | Auth           | Description            |
 | ------ | ------------ | -------------- | ---------------------- |
 | POST   | `/:post_key` | PostKey 中间件 | 通过 Post Key 创建文章 |
-| GET    | `/:id`       | —              | 渲染文章               |
+| GET    | `/:id`       | —              | 渲染文章，或返回其来源 |
 
 <a id="post-post_key"></a>
 
@@ -299,15 +301,19 @@ Base path: `/api/v1`
 
 认证方式：URL 路径中的 `post_key` 由中间件校验（解析到 user）。
 
-**Request body**: `title`, `body`（Markdown）
+**Request body**（Markdown 文章）: `title`, `body`（Markdown）。`kind` 可以省略、为 `null` 或为 `markdown`。
+
+**Request body**（邮件文章）: `{ "kind": "email", "raw": "<base64 编码的 RFC 5322 邮件>", "notify_type": "info|success|warning|failure" }`——`notify_type` 可选，默认 `info`。不带 `kind` 的请求，其校验方式与 post kind 出现之前完全相同。
 
 **Response**: 201 `{ id }`
+
+邮件文章——请求形态、校验错误、渲染与飞书卡片——规定于 [email-posts.zh.md](./email-posts.zh.md)。
 
 <a id="get-id"></a>
 
 ### GET /:id
 
-**Query params**: `format` — 传 `raw` 返回 Markdown，否则返回 HTML 页面。
+**Query params**: `format` — 传 `raw` 返回文章的来源：Markdown 文章为其 Markdown，邮件文章为其存储的邮件（`message/rfc822` 附件，`<qid>.eml`）。否则返回 HTML 页面。
 
 ---
 

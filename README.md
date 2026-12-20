@@ -15,6 +15,7 @@ English | [简体中文](README.zh.md)
 ## Features
 
 - ✍️ **Markdown Publishing** — Upload via a single `POST` request, get back a rendered HTML page with a unique URL
+- 📧 **Email Notifications** — Relay machine email through mailrise and read it as a rendered page, with a Feishu card linking to it ([guide](docs/email-notifications.md))
 - 🌐 **Web Dashboard** — Manage posts, view analytics, and configure delivery channels
 - 📬 **Delivery Channels** — Forward posts to webhooks (Feishu, Slack, custom) with keyword filtering
 - 🤖 **MCP Server** — Let AI agents publish and manage posts via the standalone [markpost-mcp](docs/mcp.md)

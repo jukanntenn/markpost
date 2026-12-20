@@ -1,6 +1,7 @@
 package v1
 
 import (
+	"encoding/base64"
 	"fmt"
 
 	"markpost/internal/domain/user"
@@ -39,6 +40,10 @@ var postValidators = []testutil.ValidatorRegistration{
 	}},
 	{Tag: "bodysize", Fn: func(fl validator.FieldLevel) bool {
 		return len(fl.Field().String()) <= 100000
+	}},
+	// 256 decoded bytes, so a test can cross the limit cheaply.
+	{Tag: "emailsize", Fn: func(fl validator.FieldLevel) bool {
+		return base64.StdEncoding.DecodedLen(len(fl.Field().String())) <= 256
 	}},
 }
 

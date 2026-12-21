@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-12-16-scheduled-jobs-ownership.md
-2026-12-16-scheduled-jobs-ownership.md: 7c6b7773245681792170576d99e1e5a334b79def
-2026-12-16-scheduled-jobs-ownership.zh.md: e4e92c7ab5cdc381fb2556c275a2145f7e816508
+2026-12-16-scheduled-jobs-ownership.md: ea6ea6c3c8ca6322879f1199ff76781fcb0723bc
+2026-12-16-scheduled-jobs-ownership.zh.md: 56281ccd2a6382f074c97d328976b7352ee53204

@@ -88,8 +88,8 @@ pass_filenames = false
 id = "backup-script-tests"
 name = "postgres-archival backup script unit tests"
 language = "system"
-entry = "python3 scripts/backup_script_test.py"
-files = "^devops/ansible/files/backup\\.py$|^scripts/backup_script_test\\.py$"
+entry = "python3 devops/ansible/files/test_backup.py"
+files = "^devops/ansible/files/(backup|test_backup)\\.py$"
 pass_filenames = false
 
 # Same pattern for markpost's Grafana files: the static check of

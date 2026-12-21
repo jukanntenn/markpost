@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Unit tests for devops/ansible/files/backup.py (stdlib unittest).
+"""Unit tests for backup.py (stdlib unittest).
 
-Hermetic: the script is imported by path, pgbackrest and psql are replaced by
-recorded answers, and Healthchecks is a local HTTP server that records every
-ping. What the tests pin is the verdict logic, the exit codes crond sees, and
-that a ping can never fail the job it reports on.
+Hermetic: pgbackrest and psql are replaced by recorded answers, and Healthchecks
+is a local HTTP server that records every ping. What the tests pin is the verdict
+logic, the exit codes crond sees, and that a ping can never fail the job it
+reports on.
 
 The image-level behaviour — the crontab, the postgres-user switch, job output
 on the container's stdio — is verified against the built image, not here.
@@ -14,7 +14,6 @@ from __future__ import annotations
 
 import contextlib
 import datetime
-import importlib.util
 import io
 import json
 import os
@@ -24,21 +23,9 @@ import sys
 import threading
 import unittest
 from http.server import BaseHTTPRequestHandler, HTTPServer
-from pathlib import Path
 from unittest import mock
 
-SCRIPT = Path(__file__).resolve().parent.parent / "devops" / "ansible" / "files" / "backup.py"
-
-
-def load_backup():
-    spec = importlib.util.spec_from_file_location("backup", SCRIPT)
-    assert spec is not None and spec.loader is not None
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
-backup = load_backup()
+import backup
 
 
 class Clock(datetime.datetime):

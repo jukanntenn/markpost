@@ -405,6 +405,30 @@ definitions:
     - kind
     - name
     type: object
+  v1.CreatePostBody:
+    properties:
+      body:
+        description: Body is the markdown document of a markdown post.
+        example: Hello **world**
+        type: string
+      kind:
+        example: email
+        type: string
+      notify_type:
+        description: |-
+          NotifyType is the severity an email arrived with, colouring its Feishu
+          card: info (the default), success, warning or failure.
+        example: warning
+        type: string
+      raw:
+        description: Raw is the RFC 5322 message of an email post, base64-encoded.
+        example: RnJvbTogR3JhZmFuYSA8Z3JhZmFuYUBleGFtcGxlLmNvbT4=
+        type: string
+      title:
+        description: Title is the title of a markdown post.
+        example: Weekly notes
+        type: string
+    type: object
   v1.CreatePostResponse:
     properties:
       id:
@@ -537,20 +561,16 @@ definitions:
         type: string
       id:
         type: integer
+      kind:
+        type: string
       qid:
         type: string
-      title:
+      sender_address:
         type: string
-    type: object
-  v1.PostRequest:
-    properties:
-      body:
+      sender_name:
         type: string
       title:
         type: string
-    required:
-    - body
-    - title
     type: object
   v1.PostsListResponse:
     properties:
@@ -660,13 +680,16 @@ info:
 paths:
   /{id}:
     get:
+      description: 'Without a format, the post''s public page. With format=raw, the
+        source: the markdown of a markdown post, or the original message of an email
+        post as a message/rfc822 attachment.'
       parameters:
       - description: Post QID
         in: path
         name: id
         required: true
         type: string
-      - description: Response format (raw returns markdown)
+      - description: Response format (raw returns the post's source)
         in: query
         name: format
         type: string
@@ -681,25 +704,28 @@ paths:
           description: Not Found
           schema:
             $ref: '#/definitions/apierr.ErrorResponse'
-      summary: Render a post as HTML or raw markdown
+      summary: Render a post as HTML, or return its source
       tags:
       - posts
   /{post_key}:
     post:
       consumes:
       - application/json
+      description: A request without a kind, or with kind "markdown", creates a post
+        from a title and a markdown body. With kind "email" it creates one from an
+        RFC 5322 message, and the response is the new post's QID in both cases.
       parameters:
       - description: Post key used for authentication
         in: path
         name: post_key
         required: true
         type: string
-      - description: Post title and markdown body
+      - description: The post to create, in the shape of its kind
         in: body
         name: body
         required: true
         schema:
-          $ref: '#/definitions/v1.PostRequest'
+          $ref: '#/definitions/v1.CreatePostBody'
       produces:
       - application/json
       responses:

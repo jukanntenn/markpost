@@ -1,10 +1,16 @@
 import type { Paginated } from './pagination'
 
+export type PostKind = 'markdown' | 'email'
+
 export interface PostListItem {
   id: number
   qid: string
   title: string
   created_at: string
+  kind: PostKind
+  // Present on email posts only.
+  sender_name?: string
+  sender_address?: string
 }
 
 export type PostsPaginatedResponse = Paginated<PostListItem>

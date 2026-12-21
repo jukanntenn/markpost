@@ -124,6 +124,11 @@
 # [OPTIONAL]  Env: MARKPOST_POST__BODY_MAX_BYTES  Default: 32768 (32 KiB)
 # body_max_bytes = 32768
 
+# Maximum size in bytes of the message of an email post, as it arrives on the
+# wire after base64 decoding.  0 = unlimited.
+# [OPTIONAL]  Env: MARKPOST_POST__EMAIL_MAX_BYTES  Default: 32768 (32 KiB)
+# email_max_bytes = 32768
+
 # Days before a post expires and becomes eligible for the server's daily
 # retention sweep ([retention]; the prune-expired-posts command runs the same
 # pass on demand).  0 = never expire.  A user's own retention_days overrides

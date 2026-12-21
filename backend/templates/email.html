@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <title>{{.Subject}}</title>
+    <link rel="stylesheet" href="/static/post.{{.CSSHash}}.css" />
+    <script src="/static/email.{{.JSHash}}.js" defer></script>
+  </head>
+  <body>
+    <main class="page">
+      <article class="container email">
+        <header class="email-header">
+          <div class="email-sender">
+            <span class="email-avatar" aria-hidden="true">{{.Avatar}}</span>
+            <div class="email-sender-text">
+              <span class="email-sender-name">{{.SenderName}}</span>
+              {{if .SenderAddress}}
+              <span class="email-sender-address">{{.SenderAddress}}</span>
+              {{end}}
+            </div>
+            <time datetime="{{.SentAtISO}}" class="email-date"
+              >{{.SentAtText}}</time
+            >
+          </div>
+          <details class="email-details">
+            <summary>to {{.ToDisplay}}</summary>
+            <dl>
+              <dt>from</dt>
+              <dd>{{.FromDisplay}}</dd>
+              <dt>to</dt>
+              <dd>{{.ToDisplay}}</dd>
+              {{if .CcAddrs}}
+              <dt>cc</dt>
+              <dd>{{.CcAddrs}}</dd>
+              {{end}}
+              <dt>date</dt>
+              <dd>{{.SentAtText}}</dd>
+              {{if .MessageID}}
+              <dt>message-id</dt>
+              <dd>{{.MessageID}}</dd>
+              {{end}}
+            </dl>
+          </details>
+          <h1 class="post-title email-subject">{{.Subject}}</h1>
+        </header>
+        <iframe
+          class="email-frame"
+          title="Email content"
+          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          srcdoc="{{.Document}}"
+        ></iframe>
+        {{if .Attachments}}
+        <ul class="email-attachments">
+          {{range .Attachments}}
+          <li>
+            <span class="email-attachment-name">{{.Name}}</span>
+            <span class="email-attachment-size">{{.SizeText}}</span>
+          </li>
+          {{end}}
+        </ul>
+        {{end}}
+        <footer class="post-footer">
+          <a href="/{{.QID}}?format=raw">Raw message (.eml)</a>
+          <a href="/dashboard">Powered by Markpost</a>
+        </footer>
+      </article>
+    </main>
+  </body>
+</html>

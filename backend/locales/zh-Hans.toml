@@ -53,6 +53,12 @@ other = "{{.Field}} 超过最大 {{.Max}} 个字符"
 ["error.validation_bodysize"]
 other = "{{.Field}} 超过最大 {{.Max}} 字节"
 
+["error.validation_email_unparseable"]
+other = "{{.Field}} 不是 RFC 5322 邮件"
+
+["error.validation_emailsize"]
+other = "{{.Field}} 超过最大 {{.Max}} 字节"
+
 # --- 认证域码 ---
 ["error.invalid_credentials"]
 other = "用户名或密码错误"

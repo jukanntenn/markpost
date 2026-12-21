@@ -58,7 +58,10 @@ type AdminConfig struct {
 type PostConfig struct {
 	TitleMaxLength int `mapstructure:"title_max_length" validate:"gte=0"`
 	BodyMaxBytes   int `mapstructure:"body_max_bytes" validate:"gte=0"`
-	RetentionDays  int `mapstructure:"retention_days" validate:"gte=0"`
+	// EmailMaxBytes bounds the decoded size of the RFC 5322 message of an
+	// email post. 0 = unlimited.
+	EmailMaxBytes int `mapstructure:"email_max_bytes" validate:"gte=0"`
+	RetentionDays int `mapstructure:"retention_days" validate:"gte=0"`
 }
 
 // CORSConfig holds CORS-related configuration.
@@ -275,6 +278,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("admin.initial_password", "markpost")
 	v.SetDefault("post.title_max_length", 150)
 	v.SetDefault("post.body_max_bytes", 32768)
+	v.SetDefault("post.email_max_bytes", 32768) // 32 KiB
 	v.SetDefault("post.retention_days", 7)
 	v.SetDefault("cors.allow_origins", []string{"*"})
 	v.SetDefault("cors.allow_headers", []string{"Content-Type", "Authorization", "X-OAuth-State"})

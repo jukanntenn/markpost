@@ -9,6 +9,7 @@ This document describes the current database schema for Markpost. The schema is 
 ```mermaid
 erDiagram
     users ||--o{ posts : "has"
+    posts ||--|| post_emails : "message"
     users ||--o{ channels : "has"
     users ||--o{ refresh_tokens : "references"
 
@@ -23,6 +24,13 @@ erDiagram
         int id PK
         string qid UK
         int user_id FK
+    }
+
+    post_emails {
+        int post_id PK
+        int user_id FK
+        string message_id
+        binary raw_mime
     }
 
     refresh_tokens {
@@ -77,17 +85,38 @@ Defined in `internal/domain/user/user.go`. Stores user accounts with support for
 
 ### `posts`
 
-Defined in `internal/domain/post/post.go`. Stores user posts with Markdown body content.
+Defined in `internal/domain/post/post.go`. Stores user posts of both kinds: Markdown documents (`kind = markdown`) and email messages (`kind = email`).
 
-| Go Field    | DB Column    | Type                   | Nullable | Default | Constraints                            | Description                                                       |
-| ----------- | ------------ | ---------------------- | -------- | ------- | -------------------------------------- | ----------------------------------------------------------------- |
-| `ID`        | `id`         | integer auto-increment | no       | —       | PK                                     | Primary key                                                       |
-| `QID`       | `qid`        | varchar                | no       | —       | unique                                 | Unique public identifier with `p-` prefix for external references |
-| `Title`     | `title`      | varchar                | no       | —       | —                                      | Post title                                                        |
-| `Body`      | `body`       | text                   | no       | —       | —                                      | Post body in Markdown                                             |
-| `UserID`    | `user_id`    | integer                | no       | —       | FK → `users`, ON DELETE CASCADE, index | Author of the post                                                |
-| `CreatedAt` | `created_at` | timestamp              | no       | `now()` | —                                      | Record creation time (auto)                                       |
-| `UpdatedAt` | `updated_at` | timestamp              | no       | `now()` | —                                      | Record last update time (auto)                                    |
+| Go Field    | DB Column    | Type                   | Nullable | Default      | Constraints                            | Description                                                                             |
+| ----------- | ------------ | ---------------------- | -------- | ------------ | -------------------------------------- | --------------------------------------------------------------------------------------- |
+| `ID`        | `id`         | integer auto-increment | no       | —            | PK                                     | Primary key                                                                             |
+| `QID`       | `qid`        | varchar                | no       | —            | unique                                 | Unique public identifier with `p-` prefix for external references                       |
+| `Title`     | `title`      | varchar                | no       | —            | —                                      | Post title                                                                              |
+| `Body`      | `body`       | text                   | no       | —            | —                                      | Markdown document, or the plain-text excerpt of an email post                           |
+| `Kind`      | `kind`       | varchar(32)            | no       | `'markdown'` | CHECK: `markdown` or `email`           | Post kind; an email post has one `post_emails` row ([email-posts.md](./email-posts.md)) |
+| `UserID`    | `user_id`    | integer                | no       | —            | FK → `users`, ON DELETE CASCADE, index | Author of the post                                                                      |
+| `CreatedAt` | `created_at` | timestamp              | no       | `now()`      | —                                      | Record creation time (auto)                                                             |
+| `UpdatedAt` | `updated_at` | timestamp              | no       | `now()`      | —                                      | Record last update time (auto)                                                          |
+
+### `post_emails`
+
+Defined in `internal/domain/post/email.go`. The email half of an email post: exactly one row per post with `kind = email`, holding the stored message and the header fields its page and Feishu card show. It is inserted in the same transaction as its post (`CreateEmail`). Where each field comes from is specified in [email-posts.md](./email-posts.md).
+
+| Go Field      | DB Column      | Type        | Nullable | Default  | Constraints                                    | Description                                                                                       |
+| ------------- | -------------- | ----------- | -------- | -------- | ---------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `PostID`      | `post_id`      | integer     | no       | —        | PK, FK → `posts`, ON DELETE CASCADE            | The post this message belongs to                                                                  |
+| `UserID`      | `user_id`      | integer     | no       | —        | FK → `users`, ON DELETE CASCADE                | Owning user; with `message_id`, unique where `message_id <> ''` (`post_emails_user_message_uidx`) |
+| `MessageID`   | `message_id`   | text        | no       | `''`     | —                                              | `Message-ID` without angle brackets; empty when the message has none                              |
+| `RawMIME`     | `raw_mime`     | bytea       | no       | —        | lz4 column compression                         | The stored RFC 5322 message                                                                       |
+| `Subject`     | `subject`      | text        | no       | `''`     | —                                              | The whole subject, unlike the truncated `posts.title`                                             |
+| `FromName`    | `from_name`    | text        | no       | `''`     | —                                              | Sender display name                                                                               |
+| `FromAddress` | `from_address` | text        | no       | `''`     | —                                              | Sender address                                                                                    |
+| `ToAddrs`     | `to_addrs`     | text        | no       | `''`     | —                                              | `To` as the page shows it, comma-separated                                                        |
+| `CcAddrs`     | `cc_addrs`     | text        | no       | `''`     | —                                              | `Cc` as the page shows it, comma-separated                                                        |
+| `SentAt`      | `sent_at`      | timestamptz | yes      | —        | —                                              | `Date` header; NULL when absent                                                                   |
+| `NotifyType`  | `notify_type`  | varchar(16) | no       | `'info'` | CHECK: `info`, `success`, `warning`, `failure` | Severity the relay assigned; decides the Feishu card's header colour                              |
+| `CreatedAt`   | `created_at`   | timestamptz | no       | —        | —                                              | Record creation time (auto)                                                                       |
+| `UpdatedAt`   | `updated_at`   | timestamptz | no       | —        | —                                              | Record last update time (auto)                                                                    |
 
 ### `refresh_tokens`
 
@@ -138,7 +167,7 @@ Defined in `internal/domain/delivery/delivery.go`. Stores delivery channel confi
 
 ### 1. Primary Keys
 
-All tables use auto-increment integer primary keys. Business tables (`users`, `posts`, `channels`) use `int`. Token and security tables (`refresh_tokens`, `token_blacklist`) use `int64` to accommodate higher write volume.
+All tables use auto-increment integer primary keys. Business tables (`users`, `posts`, `post_emails`, `channels`) use `int`. Token and security tables (`refresh_tokens`, `token_blacklist`) use `int64` to accommodate higher write volume.
 
 ### 2. Timestamps
 
@@ -162,7 +191,7 @@ Schema changes are applied via `golang-migrate` with versioned SQL files in `int
 
 ### 7. Table Naming
 
-Tables without an explicit `TableName()` method use GORM's default pluralized naming (e.g., `users`, `posts`, `channels`). Tables that define `TableName()` specify their name explicitly in the model struct (e.g., `refresh_tokens`, `token_blacklist`).
+Tables without an explicit `TableName()` method use GORM's default pluralized naming (e.g., `users`, `posts`, `channels`). Tables that define `TableName()` specify their name explicitly in the model struct (e.g., `refresh_tokens`, `token_blacklist`, `post_emails`).
 
 ---
 

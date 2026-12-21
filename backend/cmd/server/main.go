@@ -407,12 +407,13 @@ func serve(configPath string) {
 	}
 
 	postRepo := infra.NewPostRepository(dbInstance.DB())
+	postEmailRepo := infra.NewPostEmailRepository(dbInstance.DB())
 
 	deliveryRepo := infra.NewDeliveryChannelRepository(dbInstance.DB())
 	attemptRepo := infra.NewAttemptRepository(dbInstance.DB())
 	deliverySvc := deliverysvc.NewService(deliveryRepo, attemptRepo)
 
-	postDeliverySvc := deliverysvc.NewPostDeliveryService()
+	postDeliverySvc := deliverysvc.NewPostDeliveryService().WithEmailReader(postEmailRepo)
 	deliveryDispatcher := deliverysvc.NewDispatcher(
 		attemptRepo, deliveryRepo, postRepo, postDeliverySvc,
 		deliverysvc.WithMetrics(&dispatcherMetrics{metrics}),
@@ -422,7 +423,10 @@ func serve(configPath string) {
 	deliveryDispatcher.Start(dispatcherCtx)
 	defer deliveryDispatcher.Stop()
 
-	postSvc = postsvc.NewService(postRepo, deliveryDispatcher, postsvc.WithMetrics(&postMetrics{metrics}))
+	postSvc = postsvc.NewService(postRepo, deliveryDispatcher,
+		postsvc.WithMetrics(&postMetrics{metrics}),
+		postsvc.WithEmailRepository(postEmailRepo),
+	)
 
 	auditRepo := infra.NewAuditRepository(dbInstance.DB())
 	adminSvc := admin.NewService(userRepo, postSvc, deliverySvc, attemptRepo, tokenRepo, auditRepo)
@@ -658,7 +662,7 @@ func SetupRoutes(r *gin.Engine, deliverySvc *deliverysvc.Service, adminSvc *admi
 	// L2: public writes keyed on user_id, resolved by PostKey. The 10/min and
 	// 1000/day limiters chain so both must pass.
 	r.POST("/:post_key", middleware.PostKey(userRepo), middleware.RateLimitByUserID(l2Write, l2Daily), v1.CreatePost(postSvc))
-	r.GET("/static/:filename", v1.StaticCSS())
+	r.GET("/static/:filename", v1.StaticAsset())
 	// L1: public reads keyed on client IP.
 	r.GET("/:id", middleware.RateLimitByIP(l1Read), v1.RenderPost(postSvc))
 

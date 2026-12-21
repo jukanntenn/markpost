@@ -22,3 +22,9 @@ type DeliveryJob struct {
 type DeliveryEnqueuer interface {
 	Enqueue(ctx context.Context, job DeliveryJob)
 }
+
+// EmailReader is the port for reading the email half of an email post: what a
+// delivery needs to describe one on a card. EmailRepository satisfies it.
+type EmailReader interface {
+	GetEmailByPostID(ctx context.Context, postID int) (*Email, error)
+}

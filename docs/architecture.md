@@ -6,7 +6,7 @@ Read this before changing the source tree. It is the ordered map of the codebase
 
 ## What this package is
 
-markpost is a lightweight Markdown-to-HTML publishing service: an author posts Markdown over the HTTP API and gets a stable, pre-rendered HTML page backed by a render cache. It ships as one multi-arch Docker image (s6 supervises Caddy + Go), fronted by a Cloudflare CDN, and is consumed by the maintainer's own deployment plus a standalone CLI and an MCP server that drive the same API.
+markpost is a lightweight publishing service: an author posts Markdown over the HTTP API, or mailrise relays an email message to it, and gets a stable, pre-rendered HTML page backed by a render cache. It ships as one multi-arch Docker image (s6 supervises Caddy + Go), fronted by a Cloudflare CDN, and is consumed by the maintainer's own deployment plus a standalone CLI and an MCP server that drive the same API.
 
 ## Components
 

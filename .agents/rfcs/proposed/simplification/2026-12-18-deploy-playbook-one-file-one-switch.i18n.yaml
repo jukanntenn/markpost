@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/proposed/simplification/2026-12-18-deploy-playbook-one-file-one-switch.md
-2026-12-18-deploy-playbook-one-file-one-switch.md: d77f8261a5bb4b7fc3021bdd727016cc954f5aa0
-2026-12-18-deploy-playbook-one-file-one-switch.zh.md: aac9662cdef8a89cb171eda75bafcb3d65908220
+2026-12-18-deploy-playbook-one-file-one-switch.md: b3d8c62c9dd5f1242a72304122e14287f680d28b
+2026-12-18-deploy-playbook-one-file-one-switch.zh.md: 2af6e03b5a32b961efb38e07df6dd3d31c6c954e

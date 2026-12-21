@@ -10,7 +10,7 @@ Status: proposed
 
 **agent 循环从来不跑它们。** 根 `prek.toml` 没有把任何 devops hook 放进 `lint` 组，所以 Stop hook 的 `prek run --group lint --all-files` 只选出 Go、TypeScript 和 JavaScript 的 linter。部署门禁要到提交时和 CI 里才跑，那时工作已经写完。
 
-**没有任何检查管风格和习惯用法。** 没有 yamllint，也没有 ansible-lint，目录的风格取决于最后一个编辑者。改动之前在这个目录上量过：yamllint 6 条，全是长行；ansible-lint 6 条，全在 `deploy.yml`。
+**没有任何检查管风格和习惯用法。** 没有 yamllint，也没有 ansible-lint，目录的风格取决于最后一个编辑者。改动之前在这个目录上量过：yamllint 报两条长行；ansible-lint 报四类共 7 条——那两条长行、两条 `command-instead-of-module`、一条 `no-changed-when`、两条 `run-once`，除一条外都在 `deploy.yml`。
 
 **没有任何检查求值 playbook 在任务之间算出的东西。** `ansible-playbook --syntax-check` 只解析，模板门禁只渲染模板；两者都看不见 `set_fact`、`when:` 条件和 `assert`。[定时任务那次改动](../../implemented/architecture/2026-12-16-scheduled-jobs-ownership.zh.md)写过一个不是合法 Jinja 的镜像 id 表达式，它的 PR 是把那个任务抽进一个临时 playbook 手工求值才发现的。决定一个可选层跑不跑的条件，第一次被求值是在一次已经到达主机的部署上；模板门禁的夹具又是从 `group_vars` 手抄的，条件和夹具可以各说各话而无人察觉。
 
@@ -24,7 +24,7 @@ Status: proposed
 
 **1. 只读的 devops 门禁加入 `lint` 组。** `ansible-templates`、`compose-shape`、`compose-config`、`caddy-validate`、`caddy-purity` 和 `caddy-equivalence` 声明 `groups = ["lint"]`，下面的新 hook 也是。单元测试类 hook（`caddyfiles-tests`、`compose-shape-tests`、`grafana-files-tests`、`backup-script-tests`）保持不分组：测试把守的是一次推送，不是一个回合。
 
-**2. 在 `devops/ansible` 上跑 yamllint 和 ansible-lint。** 配置放在仓库根、与 `ansible.cfg` 并列，即 `.yamllint.yml` 和 `.ansible-lint.yml`。yamllint 承担 prettier 表达不了的规则；prettier 仍是格式的唯一裁决者，配置选得让两者从不冲突。hook `ansible-lint` 通过 `scripts/check_ansible.py lint` 运行它：离线，覆盖每个 playbook，其中包含 `ansible-playbook --syntax-check`，于是单独的语法 hook 退役。
+**2. 在 `devops/ansible` 上跑 yamllint 和 ansible-lint。** 配置放在仓库根、与 `ansible.cfg` 并列，即 `.yamllint.yml` 和 `.ansible-lint.yml`。prettier 仍是格式的唯一裁决者：它已经裁决的每条规则都设成与它的输出一致，yamllint 承担其余的——长行和没加引号的八进制值。ansible-lint 读的是同一个文件，所以两个工具跑的是同一套规则；注释缩进留给 prettier、八进制值必须加引号，是它对自定义配置提的两项要求，不满足它每次运行都会告警。hook `ansible-lint` 通过 `scripts/check_ansible.py lint` 运行它：离线，覆盖每个 playbook，其中包含 `ansible-playbook --syntax-check`，于是单独的语法 hook 退役。
 
 **3. 在合成库存上做静态检查。** hook `ansible-static` 运行 `scripts/check_ansible.py vars inventory`。`vars` 给库存建一份一次性副本——`hosts.yml`、`group_vars` 和 `host_vars` 照提交的样子，每个 `!vault` 值换成占位符——再针对 `connection: local` 用 `ansible-playbook` 为每个场景跑一个生成的 playbook。每个生成的 playbook 断言：
 
@@ -67,7 +67,7 @@ Healthchecks 条件就是 playbook 自己的那条断言：入库的 key 没有�
 
 **对随镜像下发的脚本跑 ruff、shfmt 和 shellcheck。** 定时任务那次改动之前，这个目录下发六个 Python 脚本和一个 shell 脚本；之后唯一随镜像下发的 Python 文件 `backup.py` 有一套十三个用例的单元测试，并且在镜像构建时被编译。给一个干净的文件配一个 linter，是只有依赖没有发现的依赖；等第二个脚本出现、它有活可干时再加。
 
-**靠扩大跳过清单来豁免 lint 发现。** 基线是四类共六条，每条都有局部修法——折一行、在单个任务上加 `noqa`——所以除了 `run-once` 之外配置保持在 ansible-lint 的默认档位。`run-once` 关心的是 `free` 策略，而这个 playbook 不用它。
+**靠扩大跳过清单来豁免 lint 发现。** 基线七条里，两条长行折行解决，两处 `command` 调用各加一条 `noqa`；跳过清单里只有 `run-once`——它关心的是 `free` 策略，而这个 playbook 不用它——档位保持 ansible-lint 的默认值。
 
 ## 验收标准
 

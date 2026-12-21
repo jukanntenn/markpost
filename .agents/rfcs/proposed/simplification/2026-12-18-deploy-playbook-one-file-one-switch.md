@@ -20,7 +20,7 @@ With the scheduled jobs inside the images ([record](../../implemented/architectu
 
 ## Alternatives considered
 
-**Task files per concern, imported with tags.** One file per concern with its condition on the `import_tasks` line, and `--skip-tags` over the concerns. The maintainer chose to keep every task in the one playbook: the deployment is twenty-two tasks, the release path is read in one place, and the split would have added a directory, a handlers file and a tag vocabulary for pieces of three to five tasks each.
+**Task files per concern, imported with tags.** One file per concern with its condition on the `import_tasks` line, and `--skip-tags` over the concerns. The maintainer chose to keep every task in the one playbook: the deployment is twenty-five tasks, the release path is read in one place, and the split would have added a directory, a handlers file and a tag vocabulary for pieces of three to five tasks each.
 
 **Roles, as the ops repository lays out its services.** Roles answer reuse across many services on many hosts; this repository deploys one service to one host per environment. A role would move `templates/` and `files/` under `roles/`, and with them the path-keyed gates, the gate scripts and every document that names those paths, and return no reuse.
 

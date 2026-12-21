@@ -10,7 +10,7 @@ The deployment under `devops/ansible/` has gates — syntax, template renders, c
 
 **The agent loop never runs them.** The root `prek.toml` puts no devops hook in the `lint` group, so the Stop hook's `prek run --group lint --all-files` selects only the Go, TypeScript and JavaScript linters. The deployment gates run at commit time and in CI, after the work is written.
 
-**Nothing checks style or idiom.** There is no yamllint and no ansible-lint; the tree's style is whatever the last editor left. Measured on the tree before this change: six yamllint findings, all long lines, and six ansible-lint findings, all in `deploy.yml`.
+**Nothing checks style or idiom.** There is no yamllint and no ansible-lint; the tree's style is whatever the last editor left. Measured on the tree before this change: yamllint reports two long lines, and ansible-lint reports seven findings in four rules — those two lines, two `command-instead-of-module`, one `no-changed-when` and two `run-once`; all but one sit in `deploy.yml`.
 
 **Nothing evaluates what the playbook computes between tasks.** `ansible-playbook --syntax-check` parses, and the template gate renders templates; neither sees a `set_fact`, a `when:` condition or an `assert`. The [scheduled-jobs change](../../implemented/architecture/2026-12-16-scheduled-jobs-ownership.md) wrote an image-id expression that was not valid Jinja, and its pull request found that by extracting the task into a scratch playbook and evaluating it by hand. The conditions that decide whether a tier runs are first evaluated on a deploy that has already reached a host, and the template gate's fixtures are hand-copied from `group_vars`, so a condition and its fixture can disagree with nothing to notice.
 
@@ -24,7 +24,7 @@ Five changes in the root `prek.toml` and its scripts. No playbook, template or h
 
 **1. Read-only devops gates join the `lint` group.** `ansible-templates`, `compose-shape`, `compose-config`, `caddy-validate`, `caddy-purity` and `caddy-equivalence` declare `groups = ["lint"]`, as do the new hooks below. The unit-suite hooks (`caddyfiles-tests`, `compose-shape-tests`, `grafana-files-tests`, `backup-script-tests`) stay ungrouped: a suite gates a push, not a turn.
 
-**2. yamllint and ansible-lint over `devops/ansible`.** The configurations live at the repository root beside `ansible.cfg`, as `.yamllint.yml` and `.ansible-lint.yml`. yamllint carries the rules prettier cannot express; prettier stays the formatter of record and the configuration is chosen so the two never disagree. The hook `ansible-lint` runs it through `scripts/check_ansible.py lint`, offline, over every playbook; that includes `ansible-playbook --syntax-check` and retires the separate syntax hook.
+**2. yamllint and ansible-lint over `devops/ansible`.** The configurations live at the repository root beside `ansible.cfg`, as `.yamllint.yml` and `.ansible-lint.yml`. prettier stays the formatter of record: each rule it already decides is set to agree with its output, and yamllint carries the rest — the long line, the octal value left unquoted. ansible-lint reads the same file, so both tools run one rule set; comment indentation stays with prettier and octal values must be quoted, the two settings it requires of a custom file before it stops warning on every run. The hook `ansible-lint` runs it through `scripts/check_ansible.py lint`, offline, over every playbook; that includes `ansible-playbook --syntax-check` and retires the separate syntax hook.
 
 **3. A static check on a synthetic inventory.** The hook `ansible-static` runs `scripts/check_ansible.py vars inventory`. `vars` builds a throwaway copy of the inventory — `hosts.yml`, `group_vars` and `host_vars` as committed, with every `!vault` value replaced by a placeholder — and runs one generated playbook per scenario through `ansible-playbook` against `connection: local`. Each generated playbook asserts that:
 
@@ -67,7 +67,7 @@ It evaluates expressions, not their meaning: a condition that is wrong but evalu
 
 **ruff, shfmt and shellcheck for the shipped scripts.** Before the scheduled-jobs change the tree shipped six Python scripts and a shell script; after it the one shipped Python file, `backup.py`, has a thirteen-case unit suite and is compiled in the image build. A linter over one clean file is a dependency without a finding; it can be added when a second script gives it work.
 
-**Exempting lint findings by widening the skip list.** The baseline is six findings of four kinds; each has a local fix — a folded line, a `noqa` on one task — so the configuration stays at ansible-lint's default profile apart from `run-once`, whose concern, the `free` strategy, the playbook does not use.
+**Exempting lint findings by widening the skip list.** Of the seven baseline findings, the two long lines fold and the two `command` calls take a `noqa` each; the skip list holds `run-once` alone, whose concern, the `free` strategy, the playbook does not use, and the profile stays ansible-lint's default.
 
 ## Acceptance criteria
 

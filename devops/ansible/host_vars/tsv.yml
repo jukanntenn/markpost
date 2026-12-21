@@ -1,0 +1,3 @@
+user: alice
+home: /home/alice
+ansible_become_exe: /usr/bin/sudo.ws

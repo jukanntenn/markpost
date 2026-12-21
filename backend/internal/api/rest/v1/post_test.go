@@ -21,6 +21,13 @@ import (
 
 type mockPostService struct {
 	posts map[string]*post.Post
+	// email is the page data returned for an email-kind post.
+	email *postsvc.RenderedEmail
+	// emailArgs records what CreateEmailPost was last called with.
+	emailArgs struct {
+		raw        []byte
+		notifyType post.NotifyType
+	}
 }
 
 func fmtEtag(s string) string {
@@ -40,26 +47,55 @@ func (m *mockPostService) CreatePost(_ context.Context, title, body string, user
 		QID:       qid,
 		Title:     title,
 		Body:      body,
+		Kind:      post.KindMarkdown,
 		UserID:    userID,
 		CreatedAt: time.Now(),
 	}
 	return qid, nil
 }
 
-func (m *mockPostService) RenderPostHTML(_ context.Context, qid string) (string, string, string, time.Time, error) {
-	if p, ok := m.posts[qid]; ok {
-		html := "<h1>" + p.Title + "</h1><p>" + p.Body + "</p>"
-		etag := fmtEtag(html)
-		return p.Title, html, etag, p.CreatedAt, nil
+func (m *mockPostService) CreateEmailPost(_ context.Context, raw []byte, notifyType post.NotifyType, userID int) (string, error) {
+	qid := "test-qid"
+	m.posts[qid] = &post.Post{
+		ID:        1,
+		QID:       qid,
+		Title:     "Email",
+		Body:      string(raw),
+		Kind:      post.KindEmail,
+		UserID:    userID,
+		CreatedAt: time.Now(),
 	}
-	return "", "", "", time.Time{}, service.New(service.ErrNotFound, "post not found")
+	m.emailArgs.raw = raw
+	m.emailArgs.notifyType = notifyType
+	return qid, nil
 }
 
-func (m *mockPostService) GetPostMarkdown(_ context.Context, qid string) (string, string, string, time.Time, error) {
-	if p, ok := m.posts[qid]; ok {
-		return p.Title, p.Body, fmtEtag("# " + p.Title + "\n\n" + p.Body), p.CreatedAt, nil
+func (m *mockPostService) RenderPost(_ context.Context, qid string) (postsvc.RenderedPost, error) {
+	p, ok := m.posts[qid]
+	if !ok {
+		return postsvc.RenderedPost{}, service.New(service.ErrNotFound, "post not found")
 	}
-	return "", "", "", time.Time{}, service.New(service.ErrNotFound, "post not found")
+	if p.Kind == post.KindEmail {
+		page := postsvc.RenderedPost{Kind: post.KindEmail, Title: p.Title, ETag: fmtEtag("email"), CreatedAt: p.CreatedAt}
+		if m.email != nil {
+			page.Email = m.email
+		}
+		return page, nil
+	}
+	html := "<h1>" + p.Title + "</h1><p>" + p.Body + "</p>"
+	return postsvc.RenderedPost{Kind: post.KindMarkdown, Title: p.Title, HTML: html, ETag: fmtEtag(html), CreatedAt: p.CreatedAt}, nil
+}
+
+func (m *mockPostService) GetPostSource(_ context.Context, qid string) (postsvc.PostSource, error) {
+	p, ok := m.posts[qid]
+	if !ok {
+		return postsvc.PostSource{}, service.New(service.ErrNotFound, "post not found")
+	}
+	etag := fmtEtag("# " + p.Title + "\n\n" + p.Body)
+	if p.Kind == post.KindEmail {
+		etag = fmtEtag(p.Body)
+	}
+	return postsvc.PostSource{Kind: p.Kind, Title: p.Title, Body: p.Body, ETag: etag, CreatedAt: p.CreatedAt}, nil
 }
 
 func (m *mockPostService) GetUserPosts(_ context.Context, userID int, _ string, _, _ int) ([]post.Post, int64, error) {
@@ -459,11 +495,14 @@ type errorPostService struct {
 func (m *errorPostService) CreatePost(_ context.Context, _, _ string, _ int) (string, error) {
 	return "", m.err
 }
-func (m *errorPostService) RenderPostHTML(_ context.Context, _ string) (string, string, string, time.Time, error) {
-	return "", "", "", time.Time{}, nil
+func (m *errorPostService) CreateEmailPost(context.Context, []byte, post.NotifyType, int) (string, error) {
+	return "", m.err
 }
-func (m *errorPostService) GetPostMarkdown(_ context.Context, _ string) (string, string, string, time.Time, error) {
-	return "", "", "", time.Time{}, nil
+func (m *errorPostService) RenderPost(context.Context, string) (postsvc.RenderedPost, error) {
+	return postsvc.RenderedPost{}, m.err
+}
+func (m *errorPostService) GetPostSource(context.Context, string) (postsvc.PostSource, error) {
+	return postsvc.PostSource{}, m.err
 }
 func (m *errorPostService) GetUserPosts(_ context.Context, _ int, _ string, _, _ int) ([]post.Post, int64, error) {
 	return nil, 0, nil

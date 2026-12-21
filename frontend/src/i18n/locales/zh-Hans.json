@@ -275,6 +275,10 @@
     "empty": "还没有帖子",
     "emptyHint": "通过 Post Key 发送文章",
     "time": "时间",
+    "kind": {
+      "email": "邮件"
+    },
+    "emailFrom": "发件人：{sender}",
     "pagination": {
       "prev": "上一页",
       "next": "下一页",

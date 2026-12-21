@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"reflect"
 	"strings"
 	"unicode/utf8"
@@ -35,6 +36,7 @@ func RegisterValidators() {
 	})
 	_ = v.RegisterValidation("titlesize", validateTitleLength)
 	_ = v.RegisterValidation("bodysize", validateBodySize)
+	_ = v.RegisterValidation("emailsize", validateEmailSize)
 }
 
 func validateTitleLength(fl validator.FieldLevel) bool {
@@ -51,4 +53,13 @@ func validateBodySize(fl validator.FieldLevel) bool {
 		return true
 	}
 	return len([]byte(fl.Field().String())) <= cfg.Post.BodyMaxBytes
+}
+
+// validateEmailSize bounds the decoded size of a base64-encoded message.
+func validateEmailSize(fl validator.FieldLevel) bool {
+	cfg := config.Get()
+	if cfg.Post.EmailMaxBytes <= 0 {
+		return true
+	}
+	return int64(base64.StdEncoding.DecodedLen(len(fl.Field().String()))) <= int64(cfg.Post.EmailMaxBytes)
 }

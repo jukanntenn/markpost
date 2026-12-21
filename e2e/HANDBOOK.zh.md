@@ -105,19 +105,20 @@ dagger call test --source=.. --test-file=login.spec.ts
 
 ### 测试文件清单
 
-| 测试文件                           | 覆盖功能                                                                                                                                                          |
-| ---------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `login.spec.ts`                    | 登录表单、验证、错误提示、5 次失败后锁定、`next=` 目标保留                                                                                                        |
-| `landing.spec.ts`                  | 着陆页冒烟：结构齐备、CTA 按会话状态切换（/login ↔ /dashboard）                                                                                                   |
-| `dashboard.spec.ts`                | 新用户引导、流水线状态与 Post Key 区块、登出                                                                                                                      |
-| `posts.spec.ts`                    | 帖子列表页、空态 Post Key 提示、Post Key 发帖后列表渲染                                                                                                           |
-| `post-render.spec.ts`              | 公开帖页为图片盖 `referrerpolicy=no-referrer`                                                                                                                     |
-| `caching.spec.ts`                  | 两种响应形态（`/:qid` 与 `?format=raw`）缓存冒烟：Cache-Control/Cache-Tag/Vary 策略、各形态 ETag 形状与稳定性、按形态 If-None-Match 304、Last-Modified 为创建时间 |
-| `settings-change-password.spec.ts` | 修改密码并验证重新登录、内联校验错误                                                                                                                              |
-| `delivery-channel.spec.ts`         | 渠道创建/编辑/删除、测试动作、关键词语法错误                                                                                                                      |
-| `admin-users.spec.ts`              | 用户列表与角色徽章、自我降级防护、用户详情页、删除确认                                                                                                            |
-| `admin-audit.spec.ts`              | 审计日志表格渲染、按动作过滤更新 URL                                                                                                                              |
-| `oauth-callback.spec.ts`           | OAuth 全流程：成功登录、缺少/错误参数、无效 state、令牌交换失败、用户信息获取失败、state 一次性消费                                                               |
+| 测试文件                           | 覆盖功能                                                                                                                                                                                                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `login.spec.ts`                    | 登录表单、验证、错误提示、5 次失败后锁定、`next=` 目标保留                                                                                                                                                                                                |
+| `landing.spec.ts`                  | 着陆页冒烟：结构齐备、CTA 按会话状态切换（/login ↔ /dashboard）                                                                                                                                                                                           |
+| `dashboard.spec.ts`                | 新用户引导、流水线状态与 Post Key 区块、登出                                                                                                                                                                                                              |
+| `posts.spec.ts`                    | 帖子列表页、空态 Post Key 提示、Post Key 发帖后列表渲染                                                                                                                                                                                                   |
+| `post-render.spec.ts`              | 公开帖页为图片盖 `referrerpolicy=no-referrer`                                                                                                                                                                                                             |
+| `email-post.spec.ts`               | 邮件文章：`kind=email` 创建的文章，其页面在沙箱 frame 周围显示发件人与主题，frame 内是净化后的邮件（无脚本，链接在新标签页打开）；`?format=raw` 返回原始 `.eml`；重复投递只是一篇文章；不带 `kind` 的请求仍是 Markdown 文章；文章列表以发件人标记邮件文章 |
+| `caching.spec.ts`                  | 两种响应形态（`/:qid` 与 `?format=raw`）缓存冒烟：Cache-Control/Cache-Tag/Vary 策略、各形态 ETag 形状与稳定性、按形态 If-None-Match 304、Last-Modified 为创建时间                                                                                         |
+| `settings-change-password.spec.ts` | 修改密码并验证重新登录、内联校验错误                                                                                                                                                                                                                      |
+| `delivery-channel.spec.ts`         | 渠道创建/编辑/删除、测试动作、关键词语法错误                                                                                                                                                                                                              |
+| `admin-users.spec.ts`              | 用户列表与角色徽章、自我降级防护、用户详情页、删除确认                                                                                                                                                                                                    |
+| `admin-audit.spec.ts`              | 审计日志表格渲染、按动作过滤更新 URL                                                                                                                                                                                                                      |
+| `oauth-callback.spec.ts`           | OAuth 全流程：成功登录、缺少/错误参数、无效 state、令牌交换失败、用户信息获取失败、state 一次性消费                                                                                                                                                       |
 
 ---
 

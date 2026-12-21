@@ -15,6 +15,7 @@
 ## 功能特性
 
 - ✍️ **Markdown 发布** — 通过一个 `POST` 请求上传 Markdown，即可获得带唯一 URL 的渲染 HTML 页面
+- 📧 **邮件通知** — 经 mailrise 转投机器邮件，渲染为页面阅读，并收到链接到该页面的飞书卡片（[指南](docs/email-notifications.zh.md)）
 - 🌐 **Web 控制台** — 管理文章、查看统计、配置推送通道
 - 📬 **推送通道** — 将文章转发至 Webhook（飞书、Slack、自定义），支持关键词过滤
 - 🤖 **MCP Server** — 通过独立的 [markpost-mcp](docs/mcp.zh.md) 让 AI agent 发布与管理文章

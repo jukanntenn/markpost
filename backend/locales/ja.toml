@@ -53,6 +53,12 @@ other = "{{.Field}} は最大 {{.Max}} 文字を超えています"
 ["error.validation_bodysize"]
 other = "{{.Field}} は最大 {{.Max}} バイトを超えています"
 
+["error.validation_email_unparseable"]
+other = "{{.Field}} は RFC 5322 形式のメールではありません"
+
+["error.validation_emailsize"]
+other = "{{.Field}} は最大 {{.Max}} バイトを超えています"
+
 # --- 認証ドメインコード ---
 ["error.invalid_credentials"]
 other = "ユーザー名またはパスワードが正しくありません"

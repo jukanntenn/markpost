@@ -18,6 +18,7 @@ import (
 
 	ginI18n "github.com/gin-contrib/i18n"
 	"github.com/gin-gonic/gin"
+	"github.com/gin-gonic/gin/binding"
 	"github.com/go-playground/validator/v10"
 	"github.com/nicksnyder/go-i18n/v2/i18n"
 )
@@ -54,6 +55,17 @@ func requireUser(c *gin.Context) (*user.User, bool) {
 
 func bindJSON(c *gin.Context, req interface{}) bool {
 	if err := c.ShouldBindJSON(req); err != nil {
+		writeBindingError(c, req, err)
+		return false
+	}
+	return true
+}
+
+// bindJSONBody binds the JSON body from the bytes ShouldBindBodyWith cached
+// on the context — the request body itself is spent after one read — with the
+// same decoding, and so the same errors, as bindJSON.
+func bindJSONBody(c *gin.Context, req interface{}) bool {
+	if err := c.ShouldBindBodyWith(req, binding.JSON); err != nil {
 		writeBindingError(c, req, err)
 		return false
 	}
@@ -156,6 +168,7 @@ var tagRegistry = map[string]struct {
 	"oneof":     {service.ErrOneOf, "OneOf"},
 	"titlesize": {post.ErrTitleSize, "Max"},
 	"bodysize":  {post.ErrBodySize, "Max"},
+	"emailsize": {post.ErrEmailSize, "Max"},
 }
 
 // fieldErrorToDetail maps a validator FieldError to a FieldDetail, resolving

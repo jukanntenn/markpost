@@ -39,6 +39,6 @@ With the scheduled jobs inside the images ([record](../../implemented/architectu
 
 ## Risks
 
-**The fixture carries a second copy of the derivation.** `scripts/check-ansible-templates.py` renders with plain values, so its base fixture sets `archival_enabled` and its two archival scenarios override it. The static check evaluates the real derivation against its truth table, which is what keeps the copy honest.
+**The fixture carries a second copy of the derivation.** `scripts/check-ansible-templates.py` renders with plain values, so its base fixture sets `archival_enabled` and its three archival scenarios override it. The static check evaluates the real derivation against its truth table, which is what keeps the copy honest.
 
 **A trimmed comment can drop a constraint.** The rewrite keeps every ordering and validation statement and removes narration only; the review of the change reads the diff against that rule.

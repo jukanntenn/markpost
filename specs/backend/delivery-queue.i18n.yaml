@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record specs/backend/delivery-queue.md
-delivery-queue.md: 3225375436a8bbc6fe04d16eac6f15e434acbdf7
-delivery-queue.zh.md: c6d56bcfec3c33f144b29c59ab7b46bac9e5e327
+delivery-queue.md: 704b50edb24ca315caef5f960a7f96e16864767a
+delivery-queue.zh.md: e6d2a29eab5b266411d85d229d85e9635da4bc9e

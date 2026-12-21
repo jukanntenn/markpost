@@ -7,9 +7,11 @@ import (
 
 	"markpost/internal/config"
 	"markpost/internal/infra"
+	"markpost/internal/jobs"
 )
 
-// RunPruneExpiredPosts prunes expired posts from the database.
+// RunPruneExpiredPosts prunes expired posts from the database on demand; the
+// server schedules the same pass on its own.
 func RunPruneExpiredPosts(configPath string, dryRun bool, batchSize int) error {
 	if err := config.Load(configPath); err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
@@ -36,11 +38,11 @@ func RunPruneExpiredPosts(configPath string, dryRun bool, batchSize int) error {
 		return nil
 	}
 
-	pruned, err := postRepo.PruneExpired(context.Background(), retentionDays, batchSize)
+	deleted, err := jobs.PruneExpiredPosts(context.Background(), dbInstance.DB(), retentionDays, batchSize)
 	if err != nil {
-		return fmt.Errorf("failed to cleanup expired posts: %w", err)
+		return err
 	}
 
-	fmt.Printf("Pruning expired posts completed (%d deleted)\n", len(pruned))
+	fmt.Printf("Pruning expired posts completed (%d deleted)\n", deleted)
 	return nil
 }

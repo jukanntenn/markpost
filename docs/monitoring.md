@@ -2,7 +2,7 @@
 
 English | [中文](monitoring.zh.md)
 
-markpost's availability is monitored by a self-hosted [uptime-kuma](https://github.com/louislam/uptime-kuma) instance probing production and staging from outside, plus a reverse heartbeat from each app host; a Beszel agent on the origin (deployed and owned by the external devops ops repo) reports host and container metrics to an off-site hub; Grafana on the observability server owns application, business, and telemetry-pipeline alerts. Alerts go to Feishu (primary) and email via the mailrise gateway (fallback). This runbook owns the monitor inventory, naming standard, notification setup, alert ownership boundaries, and the heartbeat's deploy/remove procedures.
+markpost's availability is monitored by a self-hosted [uptime-kuma](https://github.com/louislam/uptime-kuma) instance probing production and staging from outside, plus a reverse heartbeat pushed by each app's own server process; Healthchecks watches the scheduled jobs; a Beszel agent on the origin (deployed and owned by the external devops ops repo) reports host and container metrics to an off-site hub; Grafana on the observability server owns application, business, and telemetry-pipeline alerts. Alerts go to Feishu (primary) and email via the mailrise gateway (fallback). This runbook owns the monitor inventory, naming standard, notification setup, alert ownership boundaries, and the heartbeat's deploy/remove procedures.
 
 <a id="probe-model"></a>
 
@@ -10,11 +10,11 @@ markpost's availability is monitored by a self-hosted [uptime-kuma](https://gith
 
 A single URL cannot watch a CDN-fronted origin: edge-cached pages stay green while the origin is down, and an origin-only probe cannot see the edge path users actually traverse. The monitor set therefore spans three vantage points:
 
-| Vantage                                 | What it sees                                                                                                                      | Carried by                             |
-| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
-| Edge path (kuma → public URL)           | The full user path: DNS, Cloudflare, gateway, container, static export                                                            | Homepage monitors                      |
-| Origin probe (kuma → uncached endpoint) | The Go process and, via `/api/v1/ready`, the database — `/api/v1/*` carries `no-store`, so these requests always reach the origin | Readiness monitors                     |
-| Reverse heartbeat (VPS → kuma)          | The app host's own local verdict, bypassing Cloudflare entirely; silence means host death                                         | Push monitor + supervisor loop per env |
+| Vantage                                 | What it sees                                                                                                                      | Carried by                            |
+| --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Edge path (kuma → public URL)           | The full user path: DNS, Cloudflare, gateway, container, static export                                                            | Homepage monitors                     |
+| Origin probe (kuma → uncached endpoint) | The Go process and, via `/api/v1/ready`, the database — `/api/v1/*` carries `no-store`, so these requests always reach the origin | Readiness monitors                    |
+| Reverse heartbeat (VPS → kuma)          | The app container's own local verdict, bypassing Cloudflare entirely; silence means the server or its host is dead                | Push monitor + the server's heartbeat |
 
 Endpoint semantics (`/health` liveness vs `/ready` readiness) live in [`api-schema.md`](../specs/backend/api-schema.md); both are exempt from rate limiting ([`rate-limiting.md`](../specs/backend/rate-limiting.md)). The CDN behavior that motivates the layering is specified in [`caching.md`](../specs/backend/caching.md) and [`cloudflare.md`](../specs/backend/cloudflare.md).
 
@@ -24,20 +24,18 @@ Endpoint semantics (`/health` liveness vs `/ready` readiness) live in [`api-sche
 
 **Naming standard** (MRFC 2026-10-04-observability-wiring-overhaul): monitors are grouped under two kuma group monitors, `markpost · production` and `markpost · staging`, so staging and production carry the identical shape and a promotion rehearses everything. Leaf monitors follow `markpost · <env> · <object> (<layer>)` and carry three tags: `env:production` / `env:staging`, `service:markpost`, and `layer:edge|origin|push`. The sidebar's Tags filter and the per-group layout both key off this.
 
-Common settings for every monitor: Heartbeat Interval `60`, Retries `3`, Retry Interval `60`, both notification channels attached, no maintenance windows (the retry threshold absorbs deploy restarts; a window would silence real faults). Push monitors set retries explicitly: heartbeats `2`, daily backup checks `1` (a single missed daily push must not page).
+Common settings for every monitor: Heartbeat Interval `60`, Retries `3`, Retry Interval `60`, both notification channels attached, no maintenance windows (the retry threshold absorbs deploy restarts; a window would silence real faults). Push monitors set retries explicitly: heartbeats `2`.
 
 | Group                 | Monitor                                 | Type                 | Target / key fields                                                                                                   |
 | --------------------- | --------------------------------------- | -------------------- | --------------------------------------------------------------------------------------------------------------------- |
 | markpost · production | markpost · prod · homepage (edge)       | HTTP(s)              | URL `https://markpost.cc/`, accepted status 200; enable certificate- and domain-expiry notification for `markpost.cc` |
 | markpost · production | markpost · prod · origin readiness      | HTTP(s) - Json Query | URL `https://markpost.cc/api/v1/ready`; Json Query `status`, operator `==`, expected value `ready`                    |
 | markpost · production | markpost · prod · host heartbeat (push) | Push                 | Interval `120`, Retries `2`; push URL is a secret held in the ansible vault (see [Heartbeat](#heartbeat))             |
-| markpost · production | markpost · prod · db backup (push)      | Push                 | Interval `86400`, Retries `1`; fed by the daily backup check (see [docs/backup.md](backup.md))                        |
 | markpost · staging    | markpost · stg · homepage (edge)        | HTTP(s)              | URL `https://markpost.bytehome.fun/`, accepted status 200                                                             |
 | markpost · staging    | markpost · stg · origin readiness       | HTTP(s) - Json Query | URL `http://192.168.5.50:8089/api/v1/ready`; Json Query `status` == `ready`                                           |
 | markpost · staging    | markpost · stg · host heartbeat (push)  | Push                 | Interval `120`, Retries `2` — symmetric with production                                                               |
-| markpost · staging    | markpost · stg · db backup (push)       | Push                 | Interval `86400`, Retries `1`                                                                                         |
 
-**Push URL contract**: vaulted push URLs are the **bare** endpoint with no query suffix, in the form each producer can reach: production (on vps1) pushes through the public route (`https://uptime-kuma.bytehome.fun/api/push/<token>`), while the staging host pushes to kuma over the LAN (`http://192.168.5.50:3001/api/push/<token>`) — its egress to vps2 hangs (the home IP is not accepted there), so the public form would silently time out. The script-side contract is identical everywhere: `heartbeat.py` appends `?status=…`; `pgbackrest-check.py` appends `?status=…` too. A second `?status=…` suffix (the form kuma's UI shows for copy-paste) produces duplicate parameters and kuma reads the status as "not up" — every genuine push would mark the monitor down.
+**Push URL contract**: vaulted push URLs are the **bare** endpoint with no query suffix, in the form each producer can reach: production (on vps1) pushes through the public route (`https://uptime-kuma.bytehome.fun/api/push/<token>`), while the staging host pushes to kuma over the LAN (`http://192.168.5.50:3001/api/push/<token>`) — its egress to vps2 hangs (the home IP is not accepted there), so the public form would silently time out. The server appends `?status=up|down&msg=…`. A URL that already carries a `?status=…` suffix (the form kuma's UI shows for copy-paste) produces duplicate parameters and kuma reads the status as "not up" — every genuine push would mark the monitor down.
 
 Certificate- and domain-expiry notifications fire at kuma's global thresholds (default remaining days 7/14/21). The stg · origin readiness monitor probes the LAN address directly, so an entry failure and an instance failure are distinguishable.
 
@@ -56,13 +54,14 @@ Add both, then set them as default notifications (Settings → Notifications →
 
 ## Alert ownership
 
-One fault, one owner — the three systems must not double-page:
+One fault, one owner — the four systems must not double-page:
 
-| Layer                      | Owner                               | Signals                                                          |
-| -------------------------- | ----------------------------------- | ---------------------------------------------------------------- |
-| Edge / origin availability | kuma                                | Homepage, origin readiness, heartbeat, certificate/domain expiry |
-| Host resources             | beszel — external ops (devops repo) | Disk, memory, CPU, agent down                                    |
-| App / business / pipeline  | Grafana                             | RED signals, delivery backlog, error-log rate, telemetry no-data |
+| Layer                      | Owner                               | Signals                                                             |
+| -------------------------- | ----------------------------------- | ------------------------------------------------------------------- |
+| Edge / origin availability | kuma                                | Homepage, origin readiness, heartbeat, certificate/domain expiry    |
+| Host resources             | beszel — external ops (devops repo) | Disk, memory, CPU, agent down                                       |
+| App / business / pipeline  | Grafana                             | RED signals, delivery backlog, error-log rate, telemetry no-data    |
+| Scheduled jobs             | Healthchecks                        | Retention sweep, nightly backup, or the backup check late or failed |
 
 markpost's alert rules and dashboards live in this repo under `devops/ansible/files/grafana/` and are pushed to the platform — owned by the external devops repo on hs1, a different machine than the deploy targets — by the standalone playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml) (`ansible-playbook devops/ansible/grafana-tenant.yml`), env-independent and idempotent (unchanged files are no-op copies). markpost ships rules only: where an alert goes — the contact point and the notification policy — is the platform's, the same for every project, and is not in this repo. The playbook holds no Grafana login; before the first byte reaches the platform it proves the files statically ([`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)) and by starting a throwaway Grafana of the platform's own image on them. The rules cover dev, staging, and production. Rule inventory (thresholds are starting points; tune after two weeks of baselines):
 
@@ -90,16 +89,22 @@ The ERROR-log-rate rule is provisioned **paused**: the logs datasource emits int
 
 ## Heartbeat (staging + production)
 
-On each app host, a supervisor program `markpost-heartbeat` runs the static [`heartbeat.py`](../devops/ansible/files/heartbeat.py) installed at `<app_path>/heartbeat.py`: every 60 s it probes `http://127.0.0.1:<host_port>/api/v1/ready` and pushes the verdict to kuma's push endpoint. The probe URL and interval ride the command line; the secret push URL reaches the script through the supervisor program's `environment=` (from the vault variable — hence the conf's 0600 mode). kuma marks the monitor down when a `down` verdict arrives (app-level failure, including database trouble) or when pushes stop (host death). The log is `<app_path>/data/heartbeat.log`. The wiring is symmetric by design — staging rehearses exactly what production runs (MRFC 2026-10-04-observability-wiring-overhaul).
+The server pushes its own verdict: every 60 s it probes `http://127.0.0.1:<caddy_port>/api/v1/ready` — the container's own Caddy, so the probe covers Caddy → Go → database — and pushes the result to kuma's push endpoint. The knobs are `[heartbeat]` in config.toml (`url`, `interval`, `kuma_url`); the push URL is vaulted. kuma marks the monitor down when a `down` verdict arrives (app-level failure, including database trouble) or when pushes stop (process or host death). A failed probe in the first interval after start is not pushed, so Caddy's own startup cannot register as an outage. The wiring is symmetric by design — staging rehearses exactly what production runs (MRFC 2026-10-04-observability-wiring-overhaul; the in-process shape is [the scheduled-jobs RFC](../.agents/rfcs/implemented/architecture/2026-12-16-scheduled-jobs-ownership.md)).
 
-The deploy tasks in [`deploy.yml`](../devops/ansible/deploy.yml) install the script and program only when the env's vault variable `kuma_heartbeat_url` is defined, so the setup order is:
+[`deploy.yml`](../devops/ansible/deploy.yml) templates `kuma_url` only when the env's vault variable `kuma_heartbeat_url` is defined, so the setup order is:
 
 1. In kuma, add the env's heartbeat monitor (Push, interval 120, retries 2) under the env's group and copy its bare push URL — anyone holding it can forge up-beats, so treat it as a secret.
 2. Vault it: `python3 scripts/vault.py set <env> kuma_heartbeat_url` (paste the push URL at the hidden prompt)
-3. Deploy: `ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass` — the handler runs `supervisorctl reread && update` and starts the program.
-4. Verify: `sudo supervisorctl status markpost-heartbeat` shows RUNNING and kuma receives beats.
+3. Deploy: `ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass` — the server starts pushing as soon as it listens.
+4. Verify: the app log (`<app_path>/data/logs/app-*.jsonl`) carries `recurring jobs started` with `heartbeat_kuma=true`, and kuma receives beats.
 
-Removal is manual (the deploy never uninstalls): delete `/etc/supervisor/conf.d/markpost-heartbeat.conf`, then `sudo supervisorctl reread && sudo supervisorctl update`, and delete the vault variable.
+To turn the heartbeat off, delete the vault variable and deploy.
+
+<a id="scheduled-jobs"></a>
+
+## Scheduled jobs (Healthchecks)
+
+The server's retention sweep reports to the Healthchecks check `markpost-<env>-retention` (cron `15 4 * * *`, UTC, grace 1 h): each sweep opens it with `/start` and closes it with a success ping carrying the deletion counts or with `/fail`. The nightly backup jobs in the postgres container report the same way to two checks of their own ([docs/backup.md](backup.md)). The ping URLs are built from `healthchecks_ping_url` in `group_vars/<env>/vars.yml` and the vaulted `healthchecks_ping_key`; without the key every job still runs, unreported, and the deploy refuses to start when the key is vaulted without the URL (ending in `/ping/`).
 
 <a id="host-metrics"></a>
 
@@ -111,14 +116,14 @@ The monitors above answer _whether_; the Beszel agent answers _why_ — host and
 
 ## Alert triage
 
-| Red monitors                           | Meaning                                          | First action                                                                                                           |
-| -------------------------------------- | ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------- |
-| user path + readiness + heartbeat      | Total origin outage                              | SSH to the app host; `docker compose ps`, container logs                                                               |
-| user path + readiness, heartbeat green | Cloudflare / edge path failure; origin alive     | Cloudflare dashboard; origin is fine                                                                                   |
-| user path only                         | Static export or CDN cache issue                 | Compare `/` vs `/api/v1/ready` by curl; check the release                                                              |
-| readiness (503) + heartbeat `down`     | Database failure                                 | `docker compose logs postgres`; disk space                                                                             |
-| heartbeat only                         | Heartbeat loop, supervisor, or kuma reachability | `sudo supervisorctl status markpost-heartbeat`; heartbeat log                                                          |
-| telemetry gap (Grafana, per env)       | App alive but telemetry path broken              | Collector reachability from the env; `docker logs otelcol` on the observability server                                 |
-| Beszel agent offline (via Feishu)      | ttyo alive but agent/route/hub trouble           | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps` — the devops ops repo owns the agent; hub reachability |
+| Red monitors                           | Meaning                                      | First action                                                                                                           |
+| -------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| user path + readiness + heartbeat      | Total origin outage                          | SSH to the app host; `docker compose ps`, container logs                                                               |
+| user path + readiness, heartbeat green | Cloudflare / edge path failure; origin alive | Cloudflare dashboard; origin is fine                                                                                   |
+| user path only                         | Static export or CDN cache issue             | Compare `/` vs `/api/v1/ready` by curl; check the release                                                              |
+| readiness (503) + heartbeat `down`     | Database failure                             | `docker compose logs postgres`; disk space                                                                             |
+| heartbeat only                         | The server's heartbeat, or kuma reachability | Search the app log for `heartbeat push failed`; check the push URL in config.toml                                      |
+| telemetry gap (Grafana, per env)       | App alive but telemetry path broken          | Collector reachability from the env; `docker logs otelcol` on the observability server                                 |
+| Beszel agent offline (via Feishu)      | ttyo alive but agent/route/hub trouble       | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps` — the devops ops repo owns the agent; hub reachability |
 
 **Telemetry producer tokens.** markpost's side of that pipeline is its three bearer-token lines in the collector's shared token file on hs1 — [`otelcol-tokens.yml`](../devops/ansible/otelcol-tokens.yml) writes all three env lines idempotently in one run (`ansible-playbook devops/ansible/otelcol-tokens.yml`; green and skipped until every env's `otel_otlp_token` is vaulted). The collector hot-reloads the file, so no restart is involved. Rotation = update the vault value (`python3 scripts/vault.py set <env> otel_otlp_token`), then re-run the playbook.

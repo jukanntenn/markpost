@@ -18,6 +18,7 @@ import (
 	"fmt"
 	"log"
 	"log/slog"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -34,6 +35,7 @@ import (
 	"markpost/internal/domain/settings"
 	"markpost/internal/domain/user"
 	"markpost/internal/infra"
+	"markpost/internal/jobs"
 	"markpost/internal/middleware"
 	"markpost/internal/observability"
 	"markpost/internal/service/admin"
@@ -244,7 +246,7 @@ func main() {
 			},
 			{
 				Name:  "prune-expired-posts",
-				Usage: "Delete posts older than the retention window (cron-invoked)",
+				Usage: "Delete posts older than the retention window (also scheduled by serve)",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{
 						Name:  "dry-run",
@@ -262,7 +264,7 @@ func main() {
 			},
 			{
 				Name:  "prune-delivery-history",
-				Usage: "Delete delivery_history rows older than the retention window (cron-invoked)",
+				Usage: "Delete delivery_history rows older than the retention window (also scheduled by serve)",
 				Flags: []cli.Flag{
 					&cli.BoolFlag{
 						Name:  "dry-run",
@@ -477,16 +479,30 @@ func serve(configPath string) {
 	listenAddr := fmt.Sprintf("%s:%d", cfg.Server.Host, cfg.Server.Port)
 	slog.Info("server starting", "addr", listenAddr)
 
+	scheduler, err := jobs.New(cfg, dbInstance.DB())
+	if err != nil {
+		log.Fatalf("Failed to init recurring jobs: %v", err)
+	}
+
+	// The listener is bound before the recurring jobs start: the heartbeat
+	// probes this server's own front door, so it must be open first, and a
+	// bind failure must surface here instead of as a pushed outage.
+	var lc net.ListenConfig
+	listener, err := lc.Listen(context.Background(), "tcp", listenAddr)
+	if err != nil {
+		log.Fatalf("Failed to listen on %s: %v", listenAddr, err)
+	}
+	scheduler.Start()
+
 	// Graceful shutdown: on SIGINT/SIGTERM stop accepting connections, flush
 	// OTel exporters (so no buffered spans/metrics are lost), close the
 	// timberjack loggers, stop the delivery dispatcher, and close the DB.
 	srv := &http.Server{
-		Addr:              listenAddr,
 		Handler:           r,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	go func() {
-		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+		if err := srv.Serve(listener); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			dispatcherCancel()
 			deliveryDispatcher.Stop()
 			slog.Error("failed to start server", "error", err)
@@ -501,6 +517,9 @@ func serve(configPath string) {
 
 	shutdownCtx, shutdownCancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer shutdownCancel()
+	if err := scheduler.Stop(shutdownCtx); err != nil {
+		slog.Error("recurring jobs shutdown error", "error", err)
+	}
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		slog.Error("server shutdown error", "error", err)
 	}

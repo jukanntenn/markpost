@@ -71,10 +71,13 @@ services:
 {% if env in ['staging', 'production'] and b2_repo_key_id is defined %}
     # WAL archival tier (MRFC 2026-07-09-wal-archival-disaster-recovery):
     # derived image carries the pgbackrest client so archive_command runs in
-    # this container. Compose builds it from the app dir (postgres-archival
-    # .Dockerfile, copied by the playbook); it exists nowhere in any registry,
-    # so the explicit pull task scopes down to the markpost service.
-    image: {{ app_name }}-postgres-archival:17
+    # this container, and the nightly backup and check jobs its own crond
+    # runs. Compose builds it from the app dir (postgres-archival.Dockerfile
+    # and backup.py, copied by the playbook); it exists nowhere in any
+    # registry, so the explicit pull task scopes down to the markpost service.
+    # The tag names the content of those two inputs: compose rebuilds exactly
+    # when they change and otherwise keeps the running postgres as it is.
+    image: {{ app_name }}-postgres-archival:17-{{ archival_image_id }}
     build:
       context: .
       dockerfile: postgres-archival.Dockerfile
@@ -91,6 +94,14 @@ services:
       # bind-mounted below stays non-secret and 0644-readable.
       - PGBACKREST_REPO1_S3_KEY={{ b2_repo_key_id }}
       - PGBACKREST_REPO1_S3_KEY_SECRET={{ b2_repo_app_key }}
+{% if healthchecks_ping_key is defined %}
+      # Bare Healthchecks ping URLs of the image's two jobs (slug form: one
+      # project ping key, the job name as the slug). Without them the jobs run
+      # and simply do not report. The ping key forges a success, so it is
+      # vaulted — and rides this file like the B2 key above.
+      - HEALTHCHECKS_BACKUP_URL={{ healthchecks_ping_url }}{{ healthchecks_ping_key }}/markpost-{{ env }}-backup
+      - HEALTHCHECKS_CHECK_URL={{ healthchecks_ping_url }}{{ healthchecks_ping_key }}/markpost-{{ env }}-backup-check
+{% endif %}
 {% endif %}
     # The 5 tuned GUCs layer on top of the image default postgresql.conf. The
     # socket dir stays at the image default /var/run/postgresql so the

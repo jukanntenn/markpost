@@ -7,12 +7,13 @@ import (
 
 	"markpost/internal/config"
 	"markpost/internal/infra"
+	"markpost/internal/jobs"
 )
 
 // RunPruneDeliveryHistory prunes delivery_history rows older than the configured
-// retention window. It uses the portable subquery-LIMIT batched delete (bare
-// DELETE ... LIMIT is a Postgres syntax error), invoked by an external cron in
-// the style of RunPruneExpiredPosts.
+// retention window on demand; the server schedules the same pass on its own.
+// It uses the portable subquery-LIMIT batched delete (bare DELETE ... LIMIT is
+// a Postgres syntax error), in the style of RunPruneExpiredPosts.
 func RunPruneDeliveryHistory(configPath string, dryRun bool, batchSize int) error {
 	if err := config.Load(configPath); err != nil {
 		return fmt.Errorf("failed to load config: %w", err)
@@ -42,9 +43,9 @@ func RunPruneDeliveryHistory(configPath string, dryRun bool, batchSize int) erro
 		return nil
 	}
 
-	deleted, err := attemptRepo.PruneHistory(context.Background(), retention, batchSize)
+	deleted, err := jobs.PruneDeliveryHistory(context.Background(), dbInstance.DB(), retention, batchSize)
 	if err != nil {
-		return fmt.Errorf("failed to prune delivery history: %w", err)
+		return err
 	}
 
 	fmt.Printf("Pruning delivery history completed (%d deleted)\n", deleted)

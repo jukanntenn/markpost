@@ -129,8 +129,10 @@
 # [OPTIONAL]  Env: MARKPOST_POST__EMAIL_MAX_BYTES  Default: 32768 (32 KiB)
 # email_max_bytes = 32768
 
-# Days before a post expires and becomes eligible for pruning
-# (via the prune_expired_posts command).  0 = never expire.
+# Days before a post expires and becomes eligible for the server's daily
+# retention sweep ([retention]; the prune-expired-posts command runs the same
+# pass on demand).  0 = never expire.  A user's own retention_days overrides
+# this value for that user's posts.
 # [OPTIONAL]  Env: MARKPOST_POST__RETENTION_DAYS  Default: 7
 # retention_days = 7
 
@@ -305,8 +307,9 @@ refresh_signing_key = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET_REFRESH_KEY"
 # [OPTIONAL]  Env: MARKPOST_DELIVERY__SCAN_INTERVAL  Default: "1s"
 # scan_interval = "1s"
 
-# How long delivery_history rows are retained before the prune command deletes
-# them. Run cmd/prune_delivery_history via cron to sweep.
+# How long delivery_history rows are retained before the server's daily
+# retention sweep ([retention]) deletes them; prune-delivery-history runs the
+# same pass on demand.
 # [OPTIONAL]  Env: MARKPOST_DELIVERY__HISTORY_RETENTION  Default: "168h" (7 days)
 # history_retention = "168h"
 
@@ -365,3 +368,48 @@ refresh_signing_key = "CHANGE_ME_TO_A_LONG_RANDOM_SECRET_REFRESH_KEY"
 # 14 backups / 30 days retention, zstd-compressed rotated files.
 # [OPTIONAL]  Env: MARKPOST_OBSERVABILITY__LOG_DIR  Default: "./logs"
 # log_dir = "./logs"
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Heartbeat: the server probes its own readiness endpoint and pushes the
+# verdict to an uptime-kuma push monitor. Off until a push URL is set.
+# ──────────────────────────────────────────────────────────────────────────────
+[heartbeat]
+
+# The readiness endpoint probed. The default is the container's own Caddy, so
+# the probe covers Caddy → Go → database.
+# [OPTIONAL]  Env: MARKPOST_HEARTBEAT__URL  Default: "http://127.0.0.1:2053/api/v1/ready"
+# url = "http://127.0.0.1:2053/api/v1/ready"
+
+# [OPTIONAL]  Env: MARKPOST_HEARTBEAT__INTERVAL  Default: "60s"
+# interval = "60s"
+
+# The bare push endpoint of the kuma push monitor — no query suffix, the
+# server appends status and msg itself. Anyone holding it can forge an "up",
+# so pass it through the environment rather than a committed file. Empty (the
+# default) keeps the heartbeat off.
+# [OPTIONAL]  Env: MARKPOST_HEARTBEAT__KUMA_URL  Default: ""
+# kuma_url = ""
+
+
+# ──────────────────────────────────────────────────────────────────────────────
+# Retention: the server's own daily sweep — the prune-expired-posts and
+# prune-delivery-history passes, under the same per-user policy as the two
+# commands.
+# ──────────────────────────────────────────────────────────────────────────────
+[retention]
+
+# Five-field cron expression in UTC. Empty (in a config file) or "off"
+# disables the sweep; the two prune commands then remain the only way to run
+# it.
+# [OPTIONAL]  Env: MARKPOST_RETENTION__SCHEDULE  Default: "15 4 * * *"
+# schedule = "15 4 * * *"
+
+# Rows deleted per statement.  0 = the repository default.
+# [OPTIONAL]  Env: MARKPOST_RETENTION__BATCH_SIZE  Default: 1000
+# batch_size = 1000
+
+# The bare ping URL of the Healthchecks check the sweep reports to. Empty (the
+# default) runs the sweep unreported.
+# [OPTIONAL]  Env: MARKPOST_RETENTION__HEALTHCHECKS_URL  Default: ""
+# healthchecks_url = ""

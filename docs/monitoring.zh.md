@@ -2,7 +2,7 @@
 
 [English](monitoring.md) | 中文
 
-markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/uptime-kuma) 实例从外部探测 production 与 staging，并由各应用主机反向推送心跳；源站上的 Beszel agent（由外部 devops 运维仓库部署并持有）另将主机与容器指标上报给异地 hub；观测服务器上的 Grafana 承载应用、业务与遥测管线告警。告警发往飞书（主）与经 mailrise 网关的邮件（兜底）。本 runbook 承载监控项清单、命名标准、通知渠道配置、告警归属边界与心跳的部署 / 卸载流程。
+markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/uptime-kuma) 实例从外部探测 production 与 staging，并由各应用自己的服务进程反向推送心跳；Healthchecks 盯定时任务；源站上的 Beszel agent（由外部 devops 运维仓库部署并持有）另将主机与容器指标上报给异地 hub；观测服务器上的 Grafana 承载应用、业务与遥测管线告警。告警发往飞书（主）与经 mailrise 网关的邮件（兜底）。本 runbook 承载监控项清单、命名标准、通知渠道配置、告警归属边界与心跳的部署 / 卸载流程。
 
 <a id="probe-model"></a>
 
@@ -10,11 +10,11 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 
 单一 URL 盯不住 CDN 前置的源站：edge 缓存的页面在源站宕机时依然保持绿色，而只盯源站的探针又看不到用户实际经过的边缘路径。监控项因此覆盖三个视点：
 
-| 视点                          | 看到什么                                                                              | 承载者                                   |
-| ----------------------------- | ------------------------------------------------------------------------------------- | ---------------------------------------- |
-| 边缘路径（kuma → 公网 URL）   | 完整用户路径：DNS、Cloudflare、网关、容器、静态导出                                   | 首页监控项                               |
-| 源站探针（kuma → 未缓存端点） | Go 进程，并经 `/api/v1/ready` 触达数据库 —— `/api/v1/*` 携带 `no-store`，请求必达源站 | 就绪监控项                               |
-| 反向心跳（应用主机 → kuma）   | 主机自身的本地判定，完全绕过 Cloudflare；静默即主机死亡                               | 每环境一组 Push 监控项 + supervisor 循环 |
+| 视点                          | 看到什么                                                                              | 承载者                                      |
+| ----------------------------- | ------------------------------------------------------------------------------------- | ------------------------------------------- |
+| 边缘路径（kuma → 公网 URL）   | 完整用户路径：DNS、Cloudflare、网关、容器、静态导出                                   | 首页监控项                                  |
+| 源站探针（kuma → 未缓存端点） | Go 进程，并经 `/api/v1/ready` 触达数据库 —— `/api/v1/*` 携带 `no-store`，请求必达源站 | 就绪监控项                                  |
+| 反向心跳（应用主机 → kuma）   | 应用容器自身的本地判定，完全绕过 Cloudflare；静默即服务进程或其主机死亡               | 每环境一组 Push 监控项 + 服务进程自带的心跳 |
 
 端点语义（`/health` 存活 vs `/ready` 就绪）见 [`api-schema.zh.md`](../specs/backend/api-schema.zh.md)；两者均豁免限流（[`rate-limiting.zh.md`](../specs/backend/rate-limiting.zh.md)）。支撑分层的 CDN 行为规范在 [`caching.zh.md`](../specs/backend/caching.zh.md) 与 [`cloudflare.zh.md`](../specs/backend/cloudflare.zh.md)。
 
@@ -24,20 +24,18 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 
 **命名标准**（MRFC 2026-10-04-observability-wiring-overhaul）：监控项挂在两个 kuma 分组监控之下——`markpost · production` 与 `markpost · staging`——两环境形态完全一致，晋升前先在 staging 彩排。叶子监控命名遵循 `markpost · <env> · <对象> (<layer>)`，并打三个标签：`env:production` / `env:staging`、`service:markpost`、`layer:edge|origin|push`。侧栏的 Tags 过滤与分组布局都依赖这套约定。
 
-所有监控项的公共设置：Heartbeat Interval `60`、Retries `3`、Retry Interval `60`，挂接两个通知渠道，不配维护窗口（重试阈值已吸收发版重启；维护窗口反而会把真故障静默）。Push 监控显式设置 retries：心跳 `2`、每日备份检查 `1`（单次漏推不该立刻告警）。
+所有监控项的公共设置：Heartbeat Interval `60`、Retries `3`、Retry Interval `60`，挂接两个通知渠道，不配维护窗口（重试阈值已吸收发版重启；维护窗口反而会把真故障静默）。Push 监控显式设置 retries：心跳 `2`。
 
-| 分组                  | 监控项                                  | 类型                 | 目标 / 关键字段                                                                           |
-| --------------------- | --------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------- |
-| markpost · production | markpost · prod · homepage (edge)       | HTTP(s)              | URL `https://markpost.cc/`，接受状态 200；开启 `markpost.cc` 的证书与域名到期通知         |
-| markpost · production | markpost · prod · origin readiness      | HTTP(s) - Json Query | URL `https://markpost.cc/api/v1/ready`；Json Query `status`、运算符 `==`、期望值 `ready`  |
-| markpost · production | markpost · prod · host heartbeat (push) | Push                 | Interval `120`、Retries `2`；push URL 是 vault 里的秘密（见[心跳](#heartbeat)）           |
-| markpost · production | markpost · prod · db backup (push)      | Push                 | Interval `86400`、Retries `1`；由每日备份检查喂入（见 [docs/backup.zh.md](backup.zh.md)） |
-| markpost · staging    | markpost · stg · homepage (edge)        | HTTP(s)              | URL `https://markpost.bytehome.fun/`，接受状态 200                                        |
-| markpost · staging    | markpost · stg · origin readiness       | HTTP(s) - Json Query | URL `http://192.168.5.50:8089/api/v1/ready`；Json Query `status` == `ready`               |
-| markpost · staging    | markpost · stg · host heartbeat (push)  | Push                 | Interval `120`、Retries `2`——与生产对称                                                   |
-| markpost · staging    | markpost · stg · db backup (push)       | Push                 | Interval `86400`、Retries `1`                                                             |
+| 分组                  | 监控项                                  | 类型                 | 目标 / 关键字段                                                                          |
+| --------------------- | --------------------------------------- | -------------------- | ---------------------------------------------------------------------------------------- |
+| markpost · production | markpost · prod · homepage (edge)       | HTTP(s)              | URL `https://markpost.cc/`，接受状态 200；开启 `markpost.cc` 的证书与域名到期通知        |
+| markpost · production | markpost · prod · origin readiness      | HTTP(s) - Json Query | URL `https://markpost.cc/api/v1/ready`；Json Query `status`、运算符 `==`、期望值 `ready` |
+| markpost · production | markpost · prod · host heartbeat (push) | Push                 | Interval `120`、Retries `2`；push URL 是 vault 里的秘密（见[心跳](#heartbeat)）          |
+| markpost · staging    | markpost · stg · homepage (edge)        | HTTP(s)              | URL `https://markpost.bytehome.fun/`，接受状态 200                                       |
+| markpost · staging    | markpost · stg · origin readiness       | HTTP(s) - Json Query | URL `http://192.168.5.50:8089/api/v1/ready`；Json Query `status` == `ready`              |
+| markpost · staging    | markpost · stg · host heartbeat (push)  | Push                 | Interval `120`、Retries `2`——与生产对称                                                  |
 
-**Push URL 契约**：vault 中的 push URL 是**裸**端点、不带查询后缀，且按各生产者的可达性选择主机形态：生产（vps1 上）走公网路由（`https://uptime-kuma.bytehome.fun/api/push/<token>`），staging 主机走内网（`http://192.168.5.50:3001/api/push/<token>`）——它到 vps2 的出站会挂起（家宽 IP 在那边不被接受），公网形态会静默超时。脚本侧契约处处一致：`heartbeat.py` 以 `?status=…` 追加，`pgbackrest-check.py` 同样以 `?status=…` 追加。若带上第二段 `?status=…`（kuma 界面复制出来的形态）会产生重复参数，kuma 把 status 读成"非 up"——每次真实推送都会把监控项打成 down。
+**Push URL 契约**：vault 中的 push URL 是**裸**端点、不带查询后缀，且按各生产者的可达性选择主机形态：生产（vps1 上）走公网路由（`https://uptime-kuma.bytehome.fun/api/push/<token>`），staging 主机走内网（`http://192.168.5.50:3001/api/push/<token>`）——它到 vps2 的出站会挂起（家宽 IP 在那边不被接受），公网形态会静默超时。服务进程追加 `?status=up|down&msg=…`。若 URL 已带一段 `?status=…`（kuma 界面复制出来的形态）会产生重复参数，kuma 把 status 读成"非 up"——每次真实推送都会把监控项打成 down。
 
 证书与域名到期通知按 kuma 全局阈值触发（默认剩余 7/14/21 天）。stg · origin readiness 直探内网地址，因此入口故障与实例故障可区分。
 
@@ -56,13 +54,14 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 
 ## 告警归属
 
-一个故障只有一个 owner——三个系统不得重复叫:
+一个故障只有一个 owner——四个系统不得重复叫:
 
 | 层                 | 归属                            | 信号                                       |
 | ------------------ | ------------------------------- | ------------------------------------------ |
 | 边缘 / 源站可用性  | kuma                            | 首页、源站就绪、心跳、证书/域名到期        |
 | 主机资源           | beszel——外部运维（devops 仓库） | 磁盘、内存、CPU、agent 掉线                |
 | 应用 / 业务 / 管线 | Grafana                         | RED 信号、投递积压、错误日志速率、遥测断流 |
+| 定时任务           | Healthchecks                    | 保留清扫、每夜备份或备份检查超时未到或失败 |
 
 markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml)（`ansible-playbook devops/ansible/grafana-tenant.yml`）推送到平台（平台归外部 devops 仓库所有，位于与部署目标不同机的 hs1 上），与环境无关且幂等（未变更的文件为零操作拷贝）。markpost 只交付规则：告警发往何处——接触点与通知策略——归平台所有、对所有项目一致，不在本仓库。playbook 不持有任何 Grafana 登录凭据；在第一个字节到达平台之前，它先做静态检查（[`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)），再用平台自己的镜像起一个一次性 Grafana 验证这些文件能被原样加载。规则覆盖 dev、staging 与 production。规则清单（阈值为起点，跑两周基线后再调）:
 
@@ -90,16 +89,22 @@ ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Graf
 
 ## 心跳（staging + production）
 
-每台应用主机上，supervisor 程序 `markpost-heartbeat` 运行安装于 `<app_path>/heartbeat.py` 的静态脚本 [`heartbeat.py`](../devops/ansible/files/heartbeat.py)：每 60 s 探测 `http://127.0.0.1:<host_port>/api/v1/ready` 并把判定推送到 kuma 的 push 端点。探测 URL 与间隔走命令行；秘密 push URL 经 supervisor 程序的 `environment=` 注入（来自 vault 变量——因此 conf 为 0600）。当 `down` 判定到达（应用级故障，含数据库故障）或推送停止（主机死亡）时，kuma 把监控项打成 down。日志在 `<app_path>/data/heartbeat.log`。接线按设计对称——staging 彩排的正是生产运行的形态（MRFC 2026-10-04-observability-wiring-overhaul）。
+服务进程推送自己的判定：每 60 s 探测 `http://127.0.0.1:<caddy_port>/api/v1/ready` —— 容器自己的 Caddy，因此探测覆盖 Caddy → Go → 数据库 —— 并把结果推到 kuma 的 push 端点。开关是 config.toml 的 `[heartbeat]`（`url`、`interval`、`kuma_url`）；push URL 入库。`down` 判定到达（应用级故障，含数据库故障）或推送停止（进程或主机死亡）时，kuma 把监控项打成 down。启动后第一个间隔内的探测失败不推送，所以 Caddy 自己的启动不会记成一次故障。接线按设计对称——staging 彩排的正是生产运行的形态（MRFC 2026-10-04-observability-wiring-overhaul；进程内形态见[定时任务 RFC](../.agents/rfcs/implemented/architecture/2026-12-16-scheduled-jobs-ownership.zh.md)）。
 
-[`deploy.yml`](../devops/ansible/deploy.yml) 中的部署任务只在对应环境的 vault 变量 `kuma_heartbeat_url` 已定义时安装脚本与程序，setup 顺序为:
+[`deploy.yml`](../devops/ansible/deploy.yml) 只在对应环境的 vault 变量 `kuma_heartbeat_url` 已定义时渲染 `kuma_url`，setup 顺序为:
 
 1. 在 kuma 中把该环境的心跳监控项（Push、interval 120、retries 2）建在对应分组下，复制其**裸** push URL——持有者可伪造心跳，务必当秘密对待。
 2. 入库:`python3 scripts/vault.py set <env> kuma_heartbeat_url`（在隐藏提示处粘贴 push URL）
-3. 部署:`ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass`——handler 执行 `supervisorctl reread && update` 并启动程序。
-4. 验证:`sudo supervisorctl status markpost-heartbeat` 显示 RUNNING，且 kuma 收到心跳。
+3. 部署:`ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass`——服务进程一开始监听就推送。
+4. 验证:应用日志（`<app_path>/data/logs/app-*.jsonl`）里有带 `heartbeat_kuma=true` 的 `recurring jobs started`，且 kuma 收到心跳。
 
-卸载是手动的（部署从不卸载）：删除 `/etc/supervisor/conf.d/markpost-heartbeat.conf`，然后 `sudo supervisorctl reread && sudo supervisorctl update`，并删除 vault 变量。
+要关掉心跳，删除该 vault 变量后部署。
+
+<a id="scheduled-jobs"></a>
+
+## 定时任务（Healthchecks）
+
+服务进程的保留清扫报到 Healthchecks 检查 `markpost-<env>-retention`（cron `15 4 * * *`，UTC，grace 1 小时）：每次清扫用 `/start` 打开它，再以带删除计数的成功 ping 或 `/fail` 收尾。postgres 容器里的每夜备份任务以同样方式报到另外两个检查（[docs/backup.zh.md](backup.zh.md)）。ping URL 由 `group_vars/<env>/vars.yml` 的 `healthchecks_ping_url` 与入库的 `healthchecks_ping_key` 拼出；没有这把键，每个任务照跑，只是不上报；入库了这把键却没有这个 URL（须以 `/ping/` 结尾）时，部署拒绝启动。
 
 <a id="host-metrics"></a>
 
@@ -117,7 +122,7 @@ ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Graf
 | user path + readiness 红，心跳绿  | Cloudflare / 边缘路径故障；源站还活着 | Cloudflare 控制台；源站无恙                                                                           |
 | 仅 user path 红                   | 静态导出或 CDN 缓存问题               | curl 对比 `/` 与 `/api/v1/ready`；检查发布                                                            |
 | readiness（503）+ 心跳 `down`     | 数据库故障                            | `docker compose logs postgres`；磁盘空间                                                              |
-| 仅心跳红                          | 心跳循环、supervisor 或 kuma 可达性   | `sudo supervisorctl status markpost-heartbeat`；心跳日志                                              |
+| 仅心跳红                          | 服务进程的心跳，或 kuma 可达性        | 在应用日志里搜 `heartbeat push failed`；核对 config.toml 里的 push URL                                |
 | 遥测断流（Grafana,按环境）        | 应用活着但遥测路径断了                | 该环境到 collector 的可达性；观测服务器上 `docker logs otelcol`                                       |
 | Beszel agent 离线（经飞书）       | ttyo 活着但 agent/路由/hub 故障       | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps`——agent 归 devops 运维仓库；hub 可达性 |
 

@@ -327,18 +327,20 @@ docker compose exec markpost markpost -c /app/config.toml \
     reset-password -u <username>
 ```
 
-<a id="prune-expired-posts-cron"></a>
+<a id="prune-expired-posts"></a>
 
-### 清理过期帖子（cron）
+### 清理过期帖子
+
+服务进程每天按 config.toml 的 `[retention].schedule`（默认 04:15 UTC）执行这两个清理步骤，并在设置了 `[retention].healthchecks_url` 时把结果报到 Healthchecks（[docs/monitoring.zh.md](monitoring.zh.md#scheduled-jobs)）。下面两条命令按需执行同样的步骤：
 
 ```bash
 docker compose exec markpost markpost -c /app/config.toml \
     prune-expired-posts --dry-run   # check first, then omit --dry-run
 ```
 
-<a id="prune-old-delivery-history-cron"></a>
+<a id="prune-old-delivery-history"></a>
 
-### 清理旧投递历史（cron）
+### 清理旧投递历史
 
 ```bash
 docker compose exec markpost markpost -c /app/config.toml \

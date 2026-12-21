@@ -281,14 +281,16 @@ docker compose exec markpost markpost -c /app/config.toml \
     reset-password -u <username>
 ```
 
-### Prune expired posts (cron)
+The server runs both prune passes daily on `[retention].schedule` in config.toml (04:15 UTC by default) and reports the outcome to Healthchecks when `[retention].healthchecks_url` is set ([docs/monitoring.md](monitoring.md#scheduled-jobs)). The two commands below run the same passes on demand:
+
+### Prune expired posts
 
 ```bash
 docker compose exec markpost markpost -c /app/config.toml \
     prune-expired-posts --dry-run   # check first, then omit --dry-run
 ```
 
-### Prune old delivery history (cron)
+### Prune old delivery history
 
 ```bash
 docker compose exec markpost markpost -c /app/config.toml \

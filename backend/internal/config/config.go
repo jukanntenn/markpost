@@ -29,6 +29,8 @@ type Config struct {
 	Render        RenderConfig        `mapstructure:"render"`
 	Cloudflare    CloudflareConfig    `mapstructure:"cloudflare"`
 	Observability ObservabilityConfig `mapstructure:"observability"`
+	Retention     RetentionConfig     `mapstructure:"retention"`
+	Heartbeat     HeartbeatConfig     `mapstructure:"heartbeat"`
 }
 
 // ServerConfig holds server-related configuration.
@@ -154,6 +156,29 @@ type ObservabilityConfig struct {
 	// LogDir is the directory for app-*.jsonl / traces-*.jsonl / metrics-*.jsonl.
 	// Defaults to "./logs" when empty.
 	LogDir string `mapstructure:"log_dir"`
+}
+
+// RetentionConfig schedules the server's daily retention sweep: the two prune
+// passes the prune-expired-posts and prune-delivery-history subcommands run,
+// under the same per-row policy (a user's retention_days overrides the global
+// window, 0 keeps forever, NULL inherits).
+type RetentionConfig struct {
+	// Schedule is a five-field cron expression evaluated in UTC; empty or "off"
+	// disables the sweep.
+	Schedule        string `mapstructure:"schedule"`
+	BatchSize       int    `mapstructure:"batch_size" validate:"gte=0"`
+	HealthchecksURL string `mapstructure:"healthchecks_url" validate:"omitempty,url"`
+}
+
+// HeartbeatConfig drives the availability heartbeat the server pushes to an
+// uptime-kuma push monitor: a probe that does not report ready is pushed as
+// down, and a silent server is the monitor's own late signal.
+type HeartbeatConfig struct {
+	// URL is the readiness endpoint probed — the container's own Caddy.
+	URL      string        `mapstructure:"url" validate:"omitempty,url"`
+	Interval time.Duration `mapstructure:"interval"`
+	// KumaURL is the bare push endpoint; empty disables the heartbeat.
+	KumaURL string `mapstructure:"kuma_url" validate:"omitempty,url"`
 }
 
 var (
@@ -311,6 +336,12 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("cloudflare.api_token", "")
 	v.SetDefault("cloudflare.zone_id", "")
 	v.SetDefault("observability.log_dir", "./logs")
+	v.SetDefault("retention.schedule", "15 4 * * *")
+	v.SetDefault("retention.batch_size", 1000)
+	v.SetDefault("retention.healthchecks_url", "")
+	v.SetDefault("heartbeat.url", "http://127.0.0.1:2053/api/v1/ready")
+	v.SetDefault("heartbeat.interval", "60s")
+	v.SetDefault("heartbeat.kuma_url", "")
 }
 
 // ResetForTest resets the configuration for testing purposes.

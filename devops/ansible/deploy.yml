@@ -77,27 +77,26 @@
         mode: "0600"
 
     # Pulled ahead of the Caddyfile, whose validation runs the caddy of this
-    # very image.
+    # very image. The archival postgres image is compose-built on the host and
+    # exists in no registry, so the pull skips it.
     - name: Pull images
       community.docker.docker_compose_v2_pull:
         project_src: "{{ app_path }}"
-        # With the archival tier active the postgres image is compose-built
-        # locally and exists in no registry, so the pull scopes down to the
-        # one registry-backed service; otherwise pull everything as before.
-        services: "{{ ['markpost'] if env in ['staging', 'production'] and b2_repo_key_id is defined else omit }}"
+        services: "{{ ['markpost'] if archival_enabled else omit }}"
 
     - name: Template Caddyfile
       ansible.builtin.template:
         src: "{{ caddyfile_template }}"
         dest: "{{ caddyfile }}"
         mode: "0644"
-        validate: "docker run --rm -v %s:/etc/caddy/Caddyfile.check --entrypoint caddy {{ image }} validate --config /etc/caddy/Caddyfile.check --adapter caddyfile"
+        validate: >-
+          docker run --rm -v %s:/etc/caddy/Caddyfile.check --entrypoint caddy {{ image }}
+          validate --config /etc/caddy/Caddyfile.check --adapter caddyfile
 
     # Host Caddy gateway (production only): the shared systemd Caddy on the
     # VPS terminates TLS on 443 and proxies to the container's loopback port.
-    # These tasks run BEFORE the container is recreated so that, on the
-    # 2053→443 switch day (Origin Rule deleted in the dashboard first), the
-    # gateway is already serving when the container flips ports. The reload
+    # Installed before the container is recreated, so the gateway serves the
+    # site from the moment the container publishes its port. The reload
     # handler fires only when the cert copy or the site block changes.
     - name: Ensure gateway certificate directory exists
       ansible.builtin.file:
@@ -144,13 +143,10 @@
     - name: Flush gateway handlers before the traffic flip
       ansible.builtin.meta: flush_handlers
 
-    # WAL archival tier (staging + production, MRFC
-    # 2026-07-09-wal-archival-disaster-recovery) — staging is the promotion
-    # gate and must rehearse the production shape, each environment against
-    # its own bucket and vault pair. Guarded on the vaulted B2 key id,
-    # mirroring the heartbeat's setup-order contract: create the bucket and
-    # the no-delete application key first (docs/backup.md), vault the pair,
-    # then deploy. Removing the vault vars does not uninstall.
+    # WAL archival tier (staging + production, on `archival_enabled`; MRFC
+    # 2026-07-09-wal-archival-disaster-recovery). Staging is the promotion
+    # gate and rehearses the production shape, each environment against its
+    # own bucket and vault pair.
     #
     # The image also carries the nightly backup and check jobs
     # (files/backup.py), run by the container's own crond and reported to
@@ -171,14 +167,14 @@
         src: postgres-archival.Dockerfile
         dest: "{{ pgbackrest_dockerfile }}"
         mode: "0644"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+      when: archival_enabled
 
     - name: Copy the backup jobs into the build context
       ansible.builtin.copy:
         src: backup.py
         dest: "{{ app_path }}/backup.py"
         mode: "0644"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+      when: archival_enabled
 
     # The compose build context is the whole app dir — config.toml, data/,
     # the logs — so the build takes its two inputs and nothing else.
@@ -190,14 +186,14 @@
           !backup.py
         dest: "{{ app_path }}/.dockerignore"
         mode: "0644"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+      when: archival_enabled
 
     - name: Template pgBackRest configuration
       ansible.builtin.template:
         src: pgbackrest.conf.j2
         dest: "{{ pgbackrest_conf }}"
         mode: "0644"
-      when: env in ['staging', 'production'] and b2_repo_key_id is defined
+      when: archival_enabled
 
     # Schema changes are applied by `markpost migrate up`, never implicitly on
     # serve — infra.New only opens the connection. So the deploy has to order
@@ -229,10 +225,8 @@
         no_deps: true
         cleanup: true
         detach: false
-        # tty=false emits -T/--no-TTY. interactive is deliberately left at its
-        # default: interactive=false would emit --no-interactive, a flag docker
-        # compose does not have (checked against v5.1.3), and the run fails with
-        # "unknown flag: --no-interactive".
+        # tty=false emits -T/--no-TTY. interactive stays at its default:
+        # docker compose has no --no-interactive flag.
         tty: false
 
     - name: Start all services and wait until healthy
@@ -294,12 +288,10 @@
     # a broken published port, Caddy config, or edge path — and the version
     # check catches a healthy container still running the previous image.
     # Expected version is the same `git describe --tags --always` command
-    # docker/build.py runs at image build — the command spelling is the
-    # whole shared contract, recorded in specs/docker/build-specification.md.
-    # The check proves the image matches the commit; it says nothing about
-    # the working tree, so local edits on the deploying checkout after the
-    # build change nothing (MRFC 2026-12-13-clean-tree-version-strings).
-    - name: Record expected version from the deploying checkout (dev)
+    # docker/build.py runs at image build, the contract recorded in
+    # specs/docker/build-specification.md; it says the image matches the
+    # commit, nothing about the deploying checkout.
+    - name: Record expected version from the deploying checkout (dev) # noqa: command-instead-of-module
       ansible.builtin.command: git describe --tags --always
       args:
         chdir: "{{ playbook_dir }}/../.."
@@ -338,6 +330,6 @@
 
     # reread notices the conf is gone; update stops the program and removes
     # it from supervisor. supervisorctl speaks to a root socket, hence become.
-    - name: Retire the heartbeat supervisor program
+    - name: Retire the heartbeat supervisor program # noqa: command-instead-of-module no-changed-when
       ansible.builtin.shell: supervisorctl reread && supervisorctl update
       become: true

@@ -96,12 +96,14 @@ pass_filenames = false
 # scripts/check_grafana_files.py, against the repo's own tree and against one
 # defect at a time. (The smoke — a throwaway Grafana of the platform's image —
 # stays with devops/ansible/grafana-tenant.yml, which runs it on hs1.)
+# A python hook: prek installs PyYAML, so the suite cannot skip for want of
+# it — its former skip let a run without the library pass hollow, CI included.
 [[repos.hooks]]
 id = "grafana-files-tests"
 name = "Grafana files unit tests"
-language = "system"
-entry = "python3 -c 'import yaml' 2>/dev/null || { echo 'PyYAML not installed, skipping'; exit 0; }; python3 scripts/check_grafana_files_test.py"
-shell = "bash"
+language = "python"
+additional_dependencies = ["pyyaml>=6,<7"]
+entry = "python3 scripts/check_grafana_files_test.py"
 files = "^scripts/check_grafana_files|^devops/ansible/files/grafana/"
 pass_filenames = false
 
@@ -150,6 +152,11 @@ pass_filenames = true
 groups = ["fmt"]
 stages = ["pre-commit"]
 
+# Read-only gates over the deployment configuration carry `groups = ["lint"]`,
+# so the AI Stop hook's `prek run --group lint --all-files` runs them at the
+# end of every turn and not only at commit time. Unit-suite hooks stay
+# ungrouped: a suite gates a push, not a turn.
+#
 # docker compose config: validates every static compose file the way the
 # engine parses them — YAML anchor/merge-key resolution (docker/docker-compose.yml
 # uses x-image/x-app-env + <<:), ${VAR:-default} interpolation, and the compose
@@ -166,6 +173,7 @@ shell = "bash"
 files = "(^|/)docker-compose[^/]*\\.ya?ml$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Caddyfile gates: every Caddyfile is a wrapper over docker/caddy/core (baked
 # into the image), and these hold that shape — validity, purity (no routing
@@ -186,6 +194,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py validat
 files = "(^|/)Caddyfile[^/]*$|^devops/ansible/templates/markpost\\.caddy\\.j2$|^docker/(caddy/|Dockerfile$)|^scripts/(check_caddyfiles|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddy-purity"
@@ -195,6 +204,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_caddyfiles.py purity"
 files = "^docker/|^devops/|^scripts/|^e2e/"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddy-equivalence"
@@ -204,6 +214,7 @@ entry = "python3 scripts/check_caddyfiles.py equivalence"
 files = "^docker/(Caddyfile|caddy/|Dockerfile)$|^devops/ansible/templates/Caddyfile\\.plain$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 [[repos.hooks]]
 id = "caddyfiles-tests"
@@ -214,29 +225,63 @@ files = "^scripts/(check_caddyfiles|ansible_fixtures|with_render_libs|check-ansi
 pass_filenames = false
 stages = ["pre-commit"]
 
-# ansible-playbook --syntax-check: deploy.yml (the deploy entrypoint),
-# otelcol-tokens.yml (the standalone token sync) and grafana-tenant.yml (the
-# tenant Grafana push) are the repo's playbooks; a YAML/task-structure error
-# should fail at commit time, not at run time.
-# ANSIBLE_VAULT_IDENTITY_LIST is overridden with a synthetic identity backed by
-# a temp file: ansible hard-errors at startup when a listed vault password file
-# is missing or empty, and ansible.cfg points at ~/.local/bin/avpm-client,
-# which only exists on machines with avpm installed. The syntax check never
-# actually decrypts anything, so any non-empty password file satisfies it.
-# Prefers a local ansible-playbook, falls back to uvx with the full ansible
-# meta-package — bare ansible-core lacks the community.docker collection
-# deploy.yml resolves at syntax-check time, and CI runners have uv but no
-# ansible. Skips only when neither exists, the same graceful-skip contract as
-# oxfmt/caddy-fmt above.
+# yamllint over devops/ansible with the rules prettier cannot express; the
+# configuration beside ansible.cfg keeps the two in agreement. A python hook:
+# prek installs the pinned yamllint, so the gate cannot skip for a missing tool.
 [[repos.hooks]]
-id = "ansible-syntax"
-name = "ansible-playbook --syntax-check (deploy.yml + otelcol-tokens.yml + grafana-tenant.yml)"
-language = "system"
-entry = "tmp=$(mktemp) && printf 'syntax-check\\n' > \"$tmp\" && { if command -v ansible-playbook >/dev/null 2>&1; then ANSIBLE_VAULT_IDENTITY_LIST=\"markpost-syntax@$tmp\" ansible-playbook --syntax-check devops/ansible/deploy.yml devops/ansible/otelcol-tokens.yml devops/ansible/grafana-tenant.yml; elif command -v uvx >/dev/null 2>&1; then ANSIBLE_VAULT_IDENTITY_LIST=\"markpost-syntax@$tmp\" uvx --from 'ansible>=11,<12' ansible-playbook --syntax-check devops/ansible/deploy.yml devops/ansible/otelcol-tokens.yml devops/ansible/grafana-tenant.yml; else echo 'ansible-playbook and uvx not installed, skipping'; fi; }; rc=$?; rm -f \"$tmp\"; exit $rc"
-shell = "bash"
-files = "^devops/ansible/|^ansible\\.cfg$"
+id = "yamllint"
+name = "yamllint (devops/ansible)"
+language = "python"
+additional_dependencies = ["yamllint==1.38.0"]
+entry = "yamllint --strict -c .yamllint.yml devops/ansible"
+files = "^devops/ansible/.*\\.ya?ml$|^\\.yamllint\\.yml$"
 pass_filenames = false
-stages = ["pre-commit"]
+groups = ["lint"]
+
+# ansible-lint over devops/ansible: its own rules, the yamllint configuration,
+# and `ansible-playbook --syntax-check` over every playbook — deploy.yml (the
+# deploy entrypoint), otelcol-tokens.yml and grafana-tenant.yml (the two hs1
+# playbooks). scripts/check_ansible.py supplies the synthetic vault identity
+# ansible.cfg demands: its own points at avpm, which only exists where avpm is
+# installed, and nothing here decrypts. The environment carries the full
+# ansible meta-package for the community.docker collection the playbook
+# resolves; prek installs it, so this gate cannot skip either.
+[[repos.hooks]]
+id = "ansible-lint"
+name = "ansible-lint (devops/ansible)"
+language = "python"
+additional_dependencies = ["ansible-lint==26.11.1", "ansible>=11,<12"]
+entry = "python3 scripts/check_ansible.py lint"
+files = "^devops/ansible/|^ansible\\.cfg$|^\\.ansible-lint\\.yml$|^\\.yamllint\\.yml$|^scripts/check_ansible\\.py$"
+pass_filenames = false
+groups = ["lint"]
+
+# The static check: a generated playbook per scenario on a synthetic copy of
+# the inventory, and the inventory's own consistency. `--syntax-check` parses
+# and the template gate renders; neither evaluates what deploy.yml computes
+# between tasks — a set_fact, a when:, an assert — which is where an invalid
+# Jinja expression once reached a pull request unnoticed. The unit suite pins
+# the pure parts; the Ansible runs are the hook's own, over the committed
+# inventory, in a prek-managed environment that carries the same pinned
+# `ansible` as ansible-lint.
+[[repos.hooks]]
+id = "ansible-static"
+name = "ansible static check (synthetic inventory)"
+language = "python"
+additional_dependencies = ["ansible>=11,<12"]
+entry = "python3 scripts/check_ansible.py vars inventory"
+files = "^devops/ansible/|^scripts/check_ansible\\.py$"
+pass_filenames = false
+groups = ["lint"]
+
+[[repos.hooks]]
+id = "ansible-static-tests"
+name = "ansible static check unit tests"
+language = "python"
+additional_dependencies = ["pyyaml>=6,<7"]
+entry = "python3 scripts/check_ansible_test.py"
+files = "^scripts/check_ansible(_test)?\\.py$"
+pass_filenames = false
 
 # Ansible Jinja2 templates: validate they render to parseable output (no
 # formatting — see caddy-fmt note on why djlint is not used), and that the
@@ -251,6 +296,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check-ansible-templates.py"
 files = "^devops/ansible/templates/.*\\.j2$|^scripts/(with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Compose shape: the compose files fork by audience on purpose, so what the
 # family shares is asserted instead of factored out. The standard is the
@@ -266,6 +312,7 @@ entry = "python3 scripts/with_render_libs.py scripts/check_compose_shape.py"
 files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-compose\\.yml\\.j2$|^scripts/(check_compose_shape|ansible_fixtures|with_render_libs|check-ansible-templates)\\.py$"
 pass_filenames = false
 stages = ["pre-commit"]
+groups = ["lint"]
 
 # Its unit suite also pins what the gate compares in the template, so a
 # template edit cannot silently shrink the check.
@@ -278,8 +325,6 @@ files = "(^|/)docker-compose[^/]*\\.ya?ml$|^devops/ansible/templates/docker-comp
 pass_filenames = false
 stages = ["pre-commit"]
 
-# Documentation gates: current-state prose, relative links + fragments,
-# one physical line per paragraph, specs/index completeness, MRFC format,
 # ---- commit-msg: Conventional Commits ----
 [[repos.hooks]]
 id = "conventional-commits"

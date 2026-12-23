@@ -43,3 +43,14 @@ app_dirs:
 otel_otlp_endpoint: "http://192.168.5.57:4318"
 otel_service_name: "markpost-dev"
 # otel_otlp_token lives in this env's vault.yml (user-provided).
+
+# --- Email posts (config.toml [post] email_max_bytes) ------------------------
+# mailrise relays grafana's alert mail to this instance (devops repo,
+# roles/mailrise), and Grafana's alert email is large by construction: 34 KB
+# for one alert (its HTML part alone is 32 KB), 101 KB for three, and a
+# 690.5K HTML body for the 24-alert trivy group — over the backend's 32 KiB
+# default, which answered the first relay 422 (2026-12-23), and over the
+# 512 KiB tried next, which left that group retrying every 5 minutes. Each
+# alert adds about 30 KB; 4 MiB takes a group of roughly 140 with room to
+# spare.
+email_max_bytes: 4194304

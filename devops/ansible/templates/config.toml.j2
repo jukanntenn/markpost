@@ -51,6 +51,11 @@ title_max_length = 500
 # 32 KiB baseline and hold the 3 Mbps link for ~1s alone (see
 # specs/backend/caching.md and the capacity test report).
 body_max_bytes = 262144
+# Maximum size in bytes of the message of an email post, as it arrives on the
+# wire after base64 decoding. 0 = unlimited. The backend default (32 KiB)
+# stays unless an environment sets email_max_bytes — one that relays mail
+# here does, in group_vars/<env>/vars.yml.
+email_max_bytes = {{ email_max_bytes | default(32768) }}
 retention_days = {{ retention_days | default(7) }}
 
 [cors]

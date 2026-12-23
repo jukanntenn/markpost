@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0-rc.8] - 2026-12-23
+
+### Added
+
+- Received email now renders as a readable post page, with a Feishu card linking to it
+
 ## [0.2.0-rc.7] - 2026-10-02
 
 ### Added

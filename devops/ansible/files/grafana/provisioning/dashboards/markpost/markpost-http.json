@@ -38,7 +38,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{deployment.environment.name=~\"$env\"}[5m]))",
+          "expr": "sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m]))",
           "legendFormat": "{{deployment.environment.name}} {{http.route}}",
           "range": true,
           "refId": "A"
@@ -80,7 +80,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{deployment.environment.name=~\"$env\", http.response.status_code=~\"5..\"}[5m])) / sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{deployment.environment.name=~\"$env\"}[5m]))",
+          "expr": "sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\", http.response.status_code=~\"5..\"}[5m])) / sum by (deployment.environment.name, http.route) (rate(http.server.request.duration_count{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m]))",
           "legendFormat": "{{deployment.environment.name}} {{http.route}}",
           "range": true,
           "refId": "A"
@@ -122,7 +122,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p50 {{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -133,7 +133,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p95 {{deployment.environment.name}}",
           "range": true,
           "refId": "B"
@@ -144,7 +144,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (deployment.environment.name, le) (rate(http.server.request.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p99 {{deployment.environment.name}}",
           "range": true,
           "refId": "C"
@@ -186,7 +186,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.request.body.size_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.request.body.size_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "request p50 {{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -197,7 +197,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.response.body.size_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(http.server.response.body.size_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "response p50 {{deployment.environment.name}}",
           "range": true,
           "refId": "B"
@@ -211,7 +211,7 @@
         "type": "victoriametrics-logs-datasource",
         "uid": "victoria-logs"
       },
-      "description": "ERROR records per minute across all environments. The matching alert rule is provisioned paused (Grafana 13.2.1 alert expressions reject the logs datasource's integer frames); this panel keeps the ERROR trend visible meanwhile.",
+      "description": "ERROR records per minute, one line per service. service.name is pinned: the store is shared with other projects. The alert rule over the same count is markpost-error-log-rate.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -239,8 +239,10 @@
             "type": "victoriametrics-logs-datasource",
             "uid": "victoria-logs"
           },
-          "expr": "severity_text:ERROR | stats by (_time:1m) count()",
-          "queryType": "range",
+          "editorMode": "code",
+          "expr": "service.name:~\"markpost(-dev|-staging)?\" severity_text:ERROR | stats by (_time:1m, service.name) count() as n",
+          "legendFormat": "{{service.name}}",
+          "queryType": "statsRange",
           "refId": "A"
         }
       ],
@@ -259,7 +261,7 @@
           "type": "prometheus",
           "uid": "victoria-metrics"
         },
-        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
+        "definition": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -267,7 +269,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(go.goroutine.count, deployment.environment.name)",
+          "query": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

@@ -63,18 +63,19 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 | 应用 / 业务 / 管线 | Grafana                         | RED 信号、投递积压、错误日志速率、遥测断流 |
 | 定时任务           | Healthchecks                    | 保留清扫、每夜备份或备份检查超时未到或失败 |
 
-markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml)（`ansible-playbook devops/ansible/grafana-tenant.yml`）推送到平台（平台归外部 devops 仓库所有，位于与部署目标不同机的 hs1 上），与环境无关且幂等（未变更的文件为零操作拷贝）。markpost 只交付规则：告警发往何处——接触点与通知策略——归平台所有、对所有项目一致，不在本仓库。playbook 不持有任何 Grafana 登录凭据；在第一个字节到达平台之前，它先做静态检查（[`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)）——布局、Grafana 读取的键，以及每条查询点名的指标都拿到服务端清单 [`docs/metrics.zh.md`](metrics.zh.md) 里对照——再用平台自己的镜像起一个一次性 Grafana 验证这些文件能被原样加载。规则覆盖 dev、staging 与 production。规则清单（阈值为起点，跑两周基线后再调）:
+markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml)（`ansible-playbook devops/ansible/grafana-tenant.yml`）推送到平台（平台归外部 devops 仓库所有，位于与部署目标不同机的 hs1 上），与环境无关且幂等（未变更的文件为零操作拷贝）。markpost 只交付规则：告警发往何处——接触点与通知策略——归平台所有、对所有项目一致，不在本仓库。playbook 不持有任何 Grafana 登录凭据；在第一个字节到达平台之前，它先做静态检查（[`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)）——布局、Grafana 读取的键，以及查询本身：每条查询点名的指标都拿到服务端清单 [`docs/metrics.zh.md`](metrics.zh.md) 里对照，每条查询都钉住 `service.name`，每条日志查询都取其插件认识的类型——再用平台自己的镜像起一个一次性 Grafana 验证这些文件能被原样加载。规则对 dev、staging 与 production 一视同仁——相同的规则、相同的级别；dev 只离开一个选择器，即 CDN 规则的那个，因为它没有 Cloudflare。规则清单（阈值为起点，跑两周基线后再调）:
 
-| 规则                            | 条件                                        | For    | 级别                |
-| ------------------------------- | ------------------------------------------- | ------ | ------------------- |
-| HTTP 5xx 比例超 5% / 20%        | 5xx 占请求速率比例（5m）                    | 5m/2m  | warning/critical    |
-| HTTP p95 延迟超 1s              | `histogram_quantile(0.95, …)`               | 10m    | warning             |
-| 请求速率塌陷                    | 10m 速率 < 1 小时前基线的 20%               | 10m    | critical            |
-| 投递积压超 100 / 15m 增长超 50  | `markpost.delivery.pending`                 | 10m/0m | warning（领先指标） |
-| 投递 / CDN 清除失败             | 失败计数器速率 > 0                          | 15m    | warning             |
-| 遥测断流（staging、production） | 10m 没有 `go.goroutine.count`——管线自身挂了 | 0m     | warning / critical  |
+| 规则                                            | 条件                                        | For    | 级别                |
+| ----------------------------------------------- | ------------------------------------------- | ------ | ------------------- |
+| HTTP 5xx 比例超 5% / 20%                        | 5xx 占请求速率比例（5m）                    | 5m/2m  | warning/critical    |
+| HTTP p95 延迟超 1s                              | `histogram_quantile(0.95, …)`               | 10m    | warning             |
+| 请求速率塌陷                                    | 10m 速率 < 1 小时前基线的 20%               | 10m    | critical            |
+| 投递积压超 100 / 15m 增长超 50                  | `markpost.delivery.pending`                 | 10m/0m | warning（领先指标） |
+| 投递 / CDN 清除失败（CDN：staging、production） | 失败计数器速率 > 0                          | 15m    | warning             |
+| 遥测断流（dev、staging、production）            | 10m 没有 `go.goroutine.count`——管线自身挂了 | 0m     | critical            |
+| ERROR 日志速率超 10 条 / 5m                     | 每个服务的 ERROR 记录数，来自日志库         | 5m     | warning             |
 
-ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Grafana 13.2.1 的告警表达式拒绝;待插件输出数值帧后启用(HTTP 看板的 ERROR 趋势面板 meantime 持续展示其速率)。
+每条查询都钉住 `service.name`：存储是共享的，别的项目的序列带着同样的环境标签取值。原因与规则的取舍见[租户契约](../.agents/rfcs/implemented/process/2026-12-06-grafana-tenant-contract.zh.md)。
 
 <a id="alert-policy"></a>
 
@@ -124,6 +125,7 @@ ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Graf
 | readiness（503）+ 心跳 `down`     | 数据库故障                            | `docker compose logs postgres`；磁盘空间                                                              |
 | 仅心跳红                          | 服务进程的心跳，或 kuma 可达性        | 在应用日志里搜 `heartbeat push failed`；核对 config.toml 里的 push URL                                |
 | 遥测断流（Grafana,按环境）        | 应用活着但遥测路径断了                | 该环境到 collector 的可达性；观测服务器上 `docker logs otelcol`                                       |
+| ERROR 日志速率（Grafana）         | 某个服务在记错误                      | 在 HTTP 看板的 ERROR log rate 面板上读它的记录，再看容器日志                                          |
 | Beszel agent 离线（经飞书）       | 源站活着但 agent/路由/hub 故障        | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps`——agent 归 devops 运维仓库；hub 可达性 |
 
 **遥测生产方 token。** markpost 在该管道中的生产方一侧，是 hs1 上 collector 共享 token 文件里属于自己的三行 bearer token——[`otelcol-tokens.yml`](../devops/ansible/otelcol-tokens.yml) 一次运行幂等写入全部三行（`ansible-playbook devops/ansible/otelcol-tokens.yml`；每个环境的 `otel_otlp_token` 入库前保持跳过、运行保持绿色）。collector 对文件热重载，不涉及重启。轮换 = 更新 vault 值（`python3 scripts/vault.py set <env> otel_otlp_token`），然后重跑该 playbook。

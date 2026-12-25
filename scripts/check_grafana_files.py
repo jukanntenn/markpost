@@ -11,9 +11,11 @@ anything:
   static (default)   the files alone: the layout, the keys Grafana 13.2.1
                      reads, this project's namespace (the markpost folder,
                      markpost-* uids), the datasource uids the platform
-                     pins, and the metrics the queries name — each held
-                     against the backend's inventory, docs/metrics.md. Needs
-                     PyYAML and no Grafana;
+                     pins, and the queries themselves — each metric held
+                     against the backend's inventory, docs/metrics.md,
+                     service.name pinned in every one of them, and every
+                     logs query of a type its plugin reads. Needs PyYAML
+                     and no Grafana;
                      scripts/check_grafana_files_test.py runs it in CI.
   --smoke --image    a throwaway Grafana, started on the tree from the image
                      the platform runs: Grafana boots on it and loaded exactly
@@ -513,6 +515,54 @@ def unemitted_findings(node: object, at: str, emitted: frozenset[str]) -> list[s
     ]
 
 
+def unpinned_findings(node: object, at: str) -> list[str]:
+    """A finding per query that does not pin service.name.
+
+    The store is shared: another project's series carry the same
+    deployment.environment.name values, so a query that selects by environment
+    alone reads that project's data as this one's.
+    """
+    return [
+        f"{at}: a query does not pin service.name — the store holds other projects' series "
+        "under the same deployment.environment.name values"
+        for expr in expressions(node)
+        if "service.name" not in expr
+    ]
+
+
+# The query types the logs datasource plugin reads (pkg/plugin/query.go of the
+# plugin, 0.32.0 on the platform). A stats pipe under any other value is
+# answered as a logs query — string frames, which every expression over them
+# rejects — and nothing says so until the rule fails to evaluate.
+LOGS = "victoria-logs"
+LOGS_QUERY_TYPES = frozenset({"instant", "stats", "statsRange", "hits"})
+
+
+def logs_queries(node: object):
+    """Every query against the logs datasource in a dashboard or a rules file, at any depth."""
+    if isinstance(node, dict):
+        datasource = node.get("datasource")
+        if isinstance(node.get("expr"), str) and (
+            node.get("datasourceUid") == LOGS or (isinstance(datasource, dict) and datasource.get("uid") == LOGS)
+        ):
+            yield node
+        yield from (query for value in node.values() for query in logs_queries(value))
+    elif isinstance(node, list):
+        for value in node:
+            yield from logs_queries(value)
+
+
+def logs_query_type_findings(node: object, at: str) -> list[str]:
+    """A finding per logs query whose queryType the plugin does not read."""
+    return [
+        f"{at}: a logs query has queryType {query.get('queryType')!r}; the plugin reads only "
+        f"{sorted(LOGS_QUERY_TYPES)} — under any other value a stats pipe is answered as a logs "
+        "query, and the expressions reject its frames"
+        for query in logs_queries(node)
+        if query.get("queryType") not in LOGS_QUERY_TYPES
+    ]
+
+
 def check_tree(tree: Path) -> tuple[list[str], Expected]:
     """The static check. Returns what Grafana must hold too, findings or not."""
     expected = Expected()
@@ -536,10 +586,14 @@ def check_tree(tree: Path) -> tuple[list[str], Expected]:
             dashboards[dashboard["uid"]] = dashboard
         if emitted is not None:
             findings += unemitted_findings(dashboard, f"dashboards/{TENANT}/{path.name}", emitted)
+        findings += unpinned_findings(dashboard, f"dashboards/{TENANT}/{path.name}")
+        findings += logs_query_type_findings(dashboard, f"dashboards/{TENANT}/{path.name}")
     config = load_yaml(tree / RULES, RULES, findings)
     findings += rules_findings(config, expected, dashboards)
     if emitted is not None:
         findings += unemitted_findings(config, RULES, emitted)
+    findings += unpinned_findings(config, RULES)
+    findings += logs_query_type_findings(config, RULES)
     if not findings and (not expected.dashboards or not any(expected.rules.values())):
         findings.append("the tree holds no dashboard or rule Grafana could load")
     return findings, expected

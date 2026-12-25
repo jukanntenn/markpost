@@ -39,7 +39,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.goroutine.count{deployment.environment.name=~\"$env\"}",
+          "expr": "go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -82,7 +82,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.memory.used{deployment.environment.name=~\"$env\"}",
+          "expr": "go.memory.used{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}} {{memory.type}}",
           "range": true,
           "refId": "A"
@@ -125,7 +125,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.config.gogc{deployment.environment.name=~\"$env\"}",
+          "expr": "go.config.gogc{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -168,7 +168,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.memory.allocated{deployment.environment.name=~\"$env\"}",
+          "expr": "go.memory.allocated{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "allocated {{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -179,7 +179,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.memory.gc.goal{deployment.environment.name=~\"$env\"}",
+          "expr": "go.memory.gc.goal{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "gc goal {{deployment.environment.name}}",
           "range": true,
           "refId": "B"
@@ -222,7 +222,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.memory.limit{deployment.environment.name=~\"$env\"}",
+          "expr": "go.memory.limit{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -265,7 +265,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "go.processor.limit{deployment.environment.name=~\"$env\"}",
+          "expr": "go.processor.limit{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -286,7 +286,7 @@
           "type": "prometheus",
           "uid": "victoria-metrics"
         },
-        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
+        "definition": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -294,7 +294,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(go.goroutine.count, deployment.environment.name)",
+          "query": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

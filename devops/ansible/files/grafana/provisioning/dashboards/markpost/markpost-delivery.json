@@ -37,7 +37,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "markpost.delivery.pending{deployment.environment.name=~\"$env\"}",
+          "expr": "markpost.delivery.pending{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -79,7 +79,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "sum by (deployment.environment.name) (rate(markpost.delivery.dispatched_total{deployment.environment.name=~\"$env\"}[5m]))",
+          "expr": "sum by (deployment.environment.name) (rate(markpost.delivery.dispatched_total{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m]))",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -121,7 +121,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "sum by (deployment.environment.name, error_category) (rate(markpost.delivery.failed_total{deployment.environment.name=~\"$env\"}[5m]))",
+          "expr": "sum by (deployment.environment.name, error_category) (rate(markpost.delivery.failed_total{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m]))",
           "legendFormat": "{{deployment.environment.name}} {{error_category}}",
           "range": true,
           "refId": "A"
@@ -164,7 +164,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.5, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p50 {{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -175,7 +175,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.95, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.95, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p95 {{deployment.environment.name}}",
           "range": true,
           "refId": "B"
@@ -186,7 +186,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "histogram_quantile(0.99, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{deployment.environment.name=~\"$env\"}[5m])))",
+          "expr": "histogram_quantile(0.99, sum by (deployment.environment.name, le) (rate(markpost.delivery.duration_bucket{service.name=~\"markpost(-dev|-staging)?\", deployment.environment.name=~\"$env\"}[5m])))",
           "legendFormat": "p99 {{deployment.environment.name}}",
           "range": true,
           "refId": "C"
@@ -207,7 +207,7 @@
           "type": "prometheus",
           "uid": "victoria-metrics"
         },
-        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
+        "definition": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -215,7 +215,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(go.goroutine.count, deployment.environment.name)",
+          "query": "label_values(go.goroutine.count{service.name=~\"markpost(-dev|-staging)?\"}, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

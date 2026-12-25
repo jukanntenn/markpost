@@ -16,26 +16,24 @@ Status: implemented
 
 **Grafana 查询只能点名服务端发出的指标。** [`scripts/check_grafana_files.py`](../../../../scripts/check_grafana_files.py) 读取供给树里的每一条查询——目标的 `expr`、模板变量的 `definition` 与 `query`——把每个带点的名字拿到 `docs/metrics.md` 里对照；这份清单由 [`backend/tools/metricsdoc`](../../../../backend/tools/metricsdoc/main.go) 生成。直方图按其指标名列一次；它的 `_bucket`、`_count`、`_sum` 序列均予通过。清单之外的名字在任何推送之前就是一条发现。清单缺失也是：脚本运行的位置若没有仓库里的那份，就读脚本旁边的一份，两处都没有则判失败，而不是因为缺少参照而通过——[grafana-tenant.yml](../../../../devops/ansible/grafana-tenant.yml) 会把它拷进 hs1 上 smoke 的临时目录。
 
-**两条遥测断流规则以 `go.goroutine.count` 为键。** 它是每个环境的服务进程都按自身节奏发出的运行时 gauge，与流量无关。
+**三条遥测断流规则以 `go.goroutine.count` 为键。** 它是每个环境的服务进程都按自身节奏发出的运行时 gauge，与流量无关。每个环境各一条规则——dev、staging、production——级别均为 critical，与[租户契约](../process/2026-12-06-grafana-tenant-contract.zh.md)所列完全一致。
 
-**dev 没有遥测断流规则。** dev 不欠任何正常运行时间——[`group_vars/dev/vars.yml`](../../../../devops/ansible/group_vars/dev/vars.yml) 写明把它弄崩是可以接受的——所以一台沉默的 dev 机器不是需要叫人的故障。它的遥测仍然到达看板。这条规则经 [`markpost-rules.yaml`](../../../../devops/ansible/files/grafana/provisioning/alerting/markpost-rules.yaml) 的 `deleteRules` 离开实例。
-
-**staging 的断流规则只告警（warning）；production 的为 critical。** 平台只凭 `severity` 标签路由告警，因此 staging 以 warning 级别彩排规则及其投递路径，只有 production 以 critical 叫人。这在局部取代了租户契约的清单：契约里按环境各一条的断流规则覆盖 dev，且三环境都是 critical。
+**规则对三个环境一视同仁。** dev、staging 与 production 带着相同的规则、相同的级别；没有哪个环境是另一个的彩排，也没有哪个因为不欠正常运行时间而被静音。一条规则只在某个环境没有对应信号时才离开该环境——CDN 清除失败规则选取 staging 与 production，因为 dev 没有 Cloudflare。本次改动修复的是规则的键，规则的覆盖范围原样不动；每条查询为何还钉住 `service.name`，由租户契约解释。
 
 业务规则原样不动。dev 与 staging 七天的遥测显示没有一条接近阈值：完全没有 5xx 序列，p95 最高 0.3 s，请求速率从未低于一小时前基线的 26%——监控探针是两个环境之下稳定的底噪。
 
 ## 验证
 
-- `python3 scripts/check_grafana_files.py --tree devops/ansible/files/grafana/provisioning` 在本树通过（4 个看板，4 组 11 条规则）。同一个检查器在本次改动之前的树上报告 12 条发现，每一条都点名那个已删除的指标，没有一条指向别的。
-- `python3 scripts/check_grafana_files_test.py`：8 个测试通过。其中两个把已删除的名字分别植入一条规则和一个看板变量；一个证明清单缺失会使检查失败。
-- `ansible-playbook devops/ansible/grafana-tenant.yml --tags check`：hs1 上的 smoke 在 `docker.io/grafana/grafana:13.4.0` 上加载了这棵树。
-- 推送之后，reloader 记录 `200 Alerting config reloaded`（2026-12-25T15:38:54Z），`/api/prometheus/grafana/api/v1/rules` 持有 11 条 markpost 规则：`Telemetry gap (staging)` 为 inactive、级别 warning；`Telemetry gap (production)` 开火、级别 critical；没有 dev 规则。
+- `python3 scripts/check_grafana_files.py --tree devops/ansible/files/grafana/provisioning` 在本树通过（4 个看板，4 组 12 条规则）。同一个检查器在本次改动之前的树上报告 12 条发现，每一条都点名那个已删除的指标，且都落在断流规则、看板查询或看板变量里，没有一条指向别的。
+- `python3 scripts/check_grafana_files_test.py`：8 个测试通过，选装的 smoke 跳过。其中两个把已删除的名字分别植入一条规则和一个看板变量；一个证明清单缺失会使检查失败。
+- `ansible-playbook devops/ansible/grafana-tenant.yml`：hs1 上的 smoke 在 `docker.io/grafana/grafana:13.4.0` 上加载了这棵树。
+- 推送之后，`/api/prometheus/grafana/api/v1/rules` 持有 12 条 markpost 规则，全部在求值：`Telemetry gap (dev)` 与 `Telemetry gap (staging)` 为 inactive、级别 critical；`Telemetry gap (production)` 开火、级别 critical——这是真实的断流，直到 production 部署到 mesh 上为止。
 
 ## 考虑过的替代方案
 
-**保留 dev 的规则并暂停它**，像错误日志规则那样。暂停的规则仍被供给、仍被读作清单；一条没人想要其告警的规则，应当移除。
+**让 dev 安静：把它的断流规则移出文件，并让 staging 的只告警。** dev 不欠任何正常运行时间——[`group_vars/dev/vars.yml`](../../../../devops/ansible/group_vars/dev/vars.yml) 写明把它弄崩是可以接受的——所以一台沉默的 dev 机器不需要叫人。放弃的理由：契约列出的是三个环境、一个级别，而一条规则看不住它离开的那个环境；正是 dev 自己的断流让它的看板一片空白，却没有任何东西说出来。
 
-**每条规则按环境拆分，让各环境带各自的级别。** 这让规则数翻倍，去回答一个历史并未显示的问题。只有断流规则按环境各一条，因为沉默的环境是只有该环境自己才能报告的故障；业务规则把 staging 与 production 合在一起，任一出事都叫人。
+**每条规则按环境拆分，让各环境带各自的级别。** 这让规则数翻倍，去回答一个历史并未显示的问题。只有断流规则按环境各一条，因为沉默的环境是只有该环境自己才能报告的故障；业务规则把各环境合在一起，任一出事都叫人。
 
 **拒收已删除的 `process.runtime.go.*` 名字。** 它只守住已经发生的那一次改名。让查询对照清单，守住的是服务端此后在规则与看板里的每一次改名。
 
@@ -43,10 +41,10 @@ Status: implemented
 
 ## 后果
 
-markpost 的误报 critical 没有了：推送之后，该文件夹持有一条活动告警——production 的真实断流——而此前是三条。看板的环境变量重新有值，goroutine 面板有图可画。
+markpost 的误报 critical 没有了：推送之后，该文件夹持有一条活动告警——production 的真实断流——而此前是三条。看板的环境变量重新有了环境——平台上的浏览器会话在它下面列出 `dev` 与 `staging`——runtime 看板的 goroutine 面板把两者都画了出来。
 
 代价与遗留：
 
 - **检查的是名字，不是存在。** 一个已声明却尚无记录的指标——比如首次失败之前的失败计数器——会通过检查，并在首次事件之前选不出任何序列。这正是速率规则想要的；必须凭缺失开火的规则要以一个持续流动的指标为键，断流规则因此使用运行时 gauge。
-- **在生产部署之前，production 的断流是真实的。** 它的 collector 端点仍是已退役的公网入口；内网端点在 `group_vars/production/vars.yml` 里等着把它带上去的那次部署。
+- **在生产部署之前，production 的断流是真实的。** 它正在运行的容器仍向已退役的公网入口导出；这次发布的部署会把按域名写的 collector 入口带上去。
 - **告警有多响仍归平台。** 重复间隔与不发恢复通知属于所有项目共用的根通知策略；本仓库只设定 severity，仅此而已。

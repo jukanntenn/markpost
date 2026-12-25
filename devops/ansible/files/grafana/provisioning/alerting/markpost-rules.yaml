@@ -1,11 +1,11 @@
 # markpost alert rules — markpost's rules on the Grafana platform (pushed by
 # devops/ansible/grafana-tenant.yml; the contract these files follow is in the
-# 2026-12-06 grafana-tenant-contract RFC). Twelve rules reconcile against the
-# inventory table in docs/monitoring.md: its six rows expand to eleven
-# evaluating rules (5xx ratio at two thresholds, p95 latency, request-rate
-# collapse, delivery backlog level + growth, delivery failures, CDN purge
-# failures, telemetry gap per environment x3 — dev ships telemetry since #135's
-# wiring) plus the paused ERROR-log-rate rule below the table.
+# 2026-12-06 grafana-tenant-contract RFC). Eleven rules reconcile against the
+# inventory table in docs/monitoring.md: its six rows expand to ten evaluating
+# rules (5xx ratio at two thresholds, p95 latency, request-rate collapse,
+# delivery backlog level + growth, delivery failures, CDN purge failures, and
+# the telemetry gap of staging and production) plus the paused ERROR-log-rate
+# rule below the table.
 #
 # Rules only. Where an alert goes is the platform's — one contact point and
 # one notification policy for every project — so this file carries no contact
@@ -29,10 +29,15 @@
 # comes out empty. A percentage is therefore computed in the query, and its
 # threshold is a percentage too (the 5xx share and the rate collapse).
 #
-# The runtime metric a telemetry-gap rule keys on goes by the OpenTelemetry
-# Go SDK's stable name, process.runtime.go.goroutines. The go.goroutine.count
-# the SDK used to emit is gone, and absent_over_time on a name nothing sends
-# never stops firing.
+# The runtime metric a telemetry-gap rule keys on is go.goroutine.count, from
+# the contrib runtime instrumentation the backend starts — the only Go runtime
+# instruments it emits (docs/metrics.md). absent_over_time on a name nothing
+# sends never stops firing, so every metric a query names is held against that
+# inventory before the file is pushed (scripts/check_grafana_files.py).
+#
+# dev has no telemetry-gap rule: it has no availability contract
+# (group_vars/dev/vars.yml — crashing it is acceptable), so a silent dev box
+# pages no one. Its telemetry still reaches the dashboards.
 #
 # Query scoping: rules pin service.name instead of a dashboard variable, and
 # slice nothing by env except the per-env telemetry-gap rules. noDataState is
@@ -44,6 +49,12 @@
 # annotation; Grafana's best practice: most dashboards should be linked to by
 # alerts) and the runbook's triage table.
 apiVersion: 1
+
+deleteRules:
+  # dev has no availability contract: its telemetry-gap rule is out of the
+  # groups below and named here so Grafana removes it too.
+  - orgId: 1
+    uid: markpost-telemetry-gap-dev
 
 groups:
   - orgId: 1
@@ -540,67 +551,6 @@ groups:
     folder: markpost
     interval: 60s
     rules:
-      - uid: markpost-telemetry-gap-dev
-        title: Telemetry gap (dev)
-        condition: B
-        data:
-          - refId: A
-            relativeTimeRange:
-              from: 600
-              to: 0
-            datasourceUid: victoria-metrics
-            model:
-              datasource:
-                type: prometheus
-                uid: victoria-metrics
-              editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-dev", deployment.environment.name="dev"}[10m])
-              instant: true
-              intervalMs: 1000
-              legendFormat: __auto
-              maxDataPoints: 43200
-              refId: A
-          - refId: B
-            datasourceUid: __expr__
-            model:
-              conditions:
-                - evaluator:
-                    params:
-                      - 0
-                    type: gt
-                  operator:
-                    type: and
-                  query:
-                    params:
-                      - B
-                  reducer:
-                    params: []
-                    type: last
-                  type: query
-              datasource:
-                type: __expr__
-                uid: __expr__
-              expression: A
-              intervalMs: 1000
-              maxDataPoints: 43200
-              reducer: last
-              refId: B
-              settings:
-                mode: dropNN
-              type: threshold
-        dashboardUid: markpost-runtime
-        panelId: 1
-        noDataState: OK
-        execErrState: Alerting
-        for: 0m
-        annotations:
-          summary: no go.* runtime data from markpost-dev for 10 minutes — the pipeline itself is down
-          runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-runtime/markpost-runtime
-        labels:
-          severity: critical
-          env: dev
-        isPaused: false
       - uid: markpost-telemetry-gap-staging
         title: Telemetry gap (staging)
         condition: B
@@ -615,7 +565,7 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
+              expr: absent_over_time(go.goroutine.count{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -659,7 +609,9 @@ groups:
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
           dashboard: /d/markpost-runtime/markpost-runtime
         labels:
-          severity: critical
+          # Staging rehearses the rule and its delivery path at warning
+          # severity; only production pages as critical.
+          severity: warning
           env: staging
         isPaused: false
       - uid: markpost-telemetry-gap-production
@@ -676,7 +628,7 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost", deployment.environment.name="production"}[10m])
+              expr: absent_over_time(go.goroutine.count{service.name="markpost", deployment.environment.name="production"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto

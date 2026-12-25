@@ -288,7 +288,14 @@ def write_inventory(target: Path, scenario: Scenario) -> None:
     shutil.copy(ANSIBLE / "hosts.yml", target / "hosts.yml")
     shutil.copytree(ANSIBLE / "host_vars", target / "host_vars")
     (target / "group_vars").mkdir()
-    shutil.copy(ANSIBLE / "group_vars" / "all.yml", target / "group_vars" / "all.yml")
+    # The ping URL's home is the shared file: a scenario without it is one
+    # where the line is gone from there.
+    shared = read_vars(ANSIBLE / "group_vars" / "all.yml")
+    if scenario.ping_url:
+        shared[HEALTHCHECKS_URL] = "https://healthchecks.example/ping/"
+    else:
+        shared.pop(HEALTHCHECKS_URL, None)
+    write_vars(shared, target / "group_vars" / "all.yml")
     for env in ENVIRONMENTS:
         (target / "group_vars" / env).mkdir()
         variables = read_vars(ANSIBLE / "group_vars" / env / "vars.yml")
@@ -299,11 +306,8 @@ def write_inventory(target: Path, scenario: Scenario) -> None:
             if scenario.b2_pair:
                 vault.update(dict.fromkeys(B2_PAIR, PLACEHOLDER))
             vault.pop(HEALTHCHECKS_KEY, None)
-            variables.pop(HEALTHCHECKS_URL, None)
             if scenario.ping_key:
                 vault[HEALTHCHECKS_KEY] = PLACEHOLDER
-            if scenario.ping_url:
-                variables[HEALTHCHECKS_URL] = "https://healthchecks.example/ping/"
         write_vars(variables, target / "group_vars" / env / "vars.yml")
         write_vars(vault, target / "group_vars" / env / "vault.yml")
 
@@ -346,7 +350,9 @@ def variables() -> int:
     shared = list(read_vars(ANSIBLE / "group_vars" / "all.yml"))
 
     def declared(scenario: Scenario) -> list[str]:
-        return shared + list(read_vars(ANSIBLE / "group_vars" / scenario.env / "vars.yml"))
+        # A scenario without the ping URL has none to evaluate.
+        shared_names = [name for name in shared if scenario.ping_url or name != HEALTHCHECKS_URL]
+        return shared_names + list(read_vars(ANSIBLE / "group_vars" / scenario.env / "vars.yml"))
 
     with ThreadPoolExecutor(max_workers=4) as pool:
         reports = list(pool.map(lambda scenario: run_scenario(scenario, expressions, declared(scenario)), SCENARIOS))

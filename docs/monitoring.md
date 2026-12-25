@@ -63,16 +63,16 @@ One fault, one owner — the four systems must not double-page:
 | App / business / pipeline  | Grafana                             | RED signals, delivery backlog, error-log rate, telemetry no-data    |
 | Scheduled jobs             | Healthchecks                        | Retention sweep, nightly backup, or the backup check late or failed |
 
-markpost's alert rules and dashboards live in this repo under `devops/ansible/files/grafana/` and are pushed to the platform — owned by the external devops repo on hs1, a different machine than the deploy targets — by the standalone playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml) (`ansible-playbook devops/ansible/grafana-tenant.yml`), env-independent and idempotent (unchanged files are no-op copies). markpost ships rules only: where an alert goes — the contact point and the notification policy — is the platform's, the same for every project, and is not in this repo. The playbook holds no Grafana login; before the first byte reaches the platform it proves the files statically ([`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)) and by starting a throwaway Grafana of the platform's own image on them. The rules cover dev, staging, and production. Rule inventory (thresholds are starting points; tune after two weeks of baselines):
+markpost's alert rules and dashboards live in this repo under `devops/ansible/files/grafana/` and are pushed to the platform — owned by the external devops repo on hs1, a different machine than the deploy targets — by the standalone playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml) (`ansible-playbook devops/ansible/grafana-tenant.yml`), env-independent and idempotent (unchanged files are no-op copies). markpost ships rules only: where an alert goes — the contact point and the notification policy — is the platform's, the same for every project, and is not in this repo. The playbook holds no Grafana login; before the first byte reaches the platform it proves the files statically ([`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)) — the layout, the keys Grafana reads, and every metric a query names held against the backend's inventory, [`docs/metrics.md`](metrics.md) — and by starting a throwaway Grafana of the platform's own image on them. The rules cover dev, staging, and production. Rule inventory (thresholds are starting points; tune after two weeks of baselines):
 
-| Rule                                             | Condition                                               | For    | Severity                     |
-| ------------------------------------------------ | ------------------------------------------------------- | ------ | ---------------------------- |
-| HTTP 5xx ratio above 5% / 20%                    | 5xx share of request rate (5m)                          | 5m/2m  | warning/critical             |
-| HTTP p95 latency above 1s                        | `histogram_quantile(0.95, …)`                           | 10m    | warning                      |
-| Request rate collapsed                           | 10m rate < 20% of the hour-ago baseline                 | 10m    | critical                     |
-| Delivery backlog above 100 / growing 50+ per 15m | `markpost.delivery.pending`                             | 10m/0m | warning (leading indicators) |
-| Delivery / CDN purge failures                    | failure-counter rate > 0                                | 15m    | warning                      |
-| Telemetry gap (per env)                          | no runtime gauges for 10m — the pipeline itself is down | 0m     | critical                     |
+| Rule                                             | Condition                                                     | For    | Severity                     |
+| ------------------------------------------------ | ------------------------------------------------------------- | ------ | ---------------------------- |
+| HTTP 5xx ratio above 5% / 20%                    | 5xx share of request rate (5m)                                | 5m/2m  | warning/critical             |
+| HTTP p95 latency above 1s                        | `histogram_quantile(0.95, …)`                                 | 10m    | warning                      |
+| Request rate collapsed                           | 10m rate < 20% of the hour-ago baseline                       | 10m    | critical                     |
+| Delivery backlog above 100 / growing 50+ per 15m | `markpost.delivery.pending`                                   | 10m/0m | warning (leading indicators) |
+| Delivery / CDN purge failures                    | failure-counter rate > 0                                      | 15m    | warning                      |
+| Telemetry gap (staging, production)              | no `go.goroutine.count` for 10m — the pipeline itself is down | 0m     | warning / critical           |
 
 The ERROR-log-rate rule is provisioned **paused**: the logs datasource emits integer frames that Grafana 13.2.1's alert expressions reject; re-enable it once the plugin ships numeric frames (the HTTP dashboard's ERROR-trend panel keeps the rate visible meanwhile).
 
@@ -104,7 +104,7 @@ To turn the heartbeat off, delete the vault variable and deploy.
 
 ## Scheduled jobs (Healthchecks)
 
-The server's retention sweep reports to the Healthchecks check `markpost-<env>-retention` (cron `15 4 * * *`, UTC, grace 1 h): each sweep opens it with `/start` and closes it with a success ping carrying the deletion counts or with `/fail`. The nightly backup jobs in the postgres container report the same way to two checks of their own ([docs/backup.md](backup.md)). The ping URLs are built from `healthchecks_ping_url` in `group_vars/<env>/vars.yml` and the vaulted `healthchecks_ping_key`; without the key every job still runs, unreported, and the deploy refuses to start when the key is vaulted without the URL (ending in `/ping/`).
+The server's retention sweep reports to the Healthchecks check `markpost-<env>-retention` (cron `15 4 * * *`, UTC, grace 1 h): each sweep opens it with `/start` and closes it with a success ping carrying the deletion counts or with `/fail`. The nightly backup jobs in the postgres container report the same way to two checks of their own ([docs/backup.md](backup.md)). The ping URLs are built from `healthchecks_ping_url` in `group_vars/all.yml` and the vaulted `healthchecks_ping_key`; without the key every job still runs, unreported, and the deploy refuses to start when the key is vaulted without the URL (ending in `/ping/`).
 
 <a id="host-metrics"></a>
 

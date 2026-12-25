@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 from pathlib import Path
 
 import yaml
@@ -209,6 +210,35 @@ class StaticCheckTest(unittest.TestCase):
             ),
             ("rules: deleteRules reaches outside", lambda: rewrite(self.rules, lambda c: c.__setitem__("deleteRules", [{"uid": "progress-x"}])), "outside the markpost- namespace"),
             ("rules: not parseable", lambda: self.rules.write_text("apiVersion: 1\ngroups: [\n"), "Grafana cannot parse this file"),
+            (
+                "rules: a metric the backend does not emit",
+                lambda: rewrite(
+                    self.rules,
+                    lambda c: rule(c)["data"][0]["model"].__setitem__(
+                        "expr", 'absent_over_time(process.runtime.go.goroutines{service.name="markpost"}[10m])'
+                    ),
+                ),
+                "a query names 'process.runtime.go.goroutines', which the backend does not emit",
+            ),
+            (
+                "dashboard: the same in a variable",
+                lambda: rewrite(
+                    self.dashboard,
+                    lambda d: d["templating"].__setitem__(
+                        "list",
+                        [
+                            {
+                                "name": "env",
+                                "type": "query",
+                                "query": {"query": "label_values(process.runtime.go.goroutines, deployment.environment.name)"},
+                            }
+                        ],
+                    ),
+                    json.load,
+                    json.dump,
+                ),
+                "markpost-web.json: a query names 'process.runtime.go.goroutines'",
+            ),
         ]
         for name, defect, expected in cases:
             with self.subTest(name):
@@ -230,6 +260,22 @@ class StaticCheckTest(unittest.TestCase):
     def test_a_paused_rule_is_a_rule(self) -> None:
         rewrite(self.rules, lambda c: rule(c).__setitem__("isPaused", True))
         self.assertEqual(self.findings(), [])
+
+    def test_a_histogram_is_inventoried_once_and_its_series_all_pass(self) -> None:
+        emitted = check.emitted_metrics()
+        self.assertIsNotNone(emitted)
+        self.assertIn("go.goroutine.count", emitted)
+        for name in ("bucket", "count", "sum"):
+            series = f"http.server.request.duration_{name}"
+            self.assertEqual(check.unemitted_findings({"expr": f'rate({series}{{job="x"}}[5m])'}, "at", emitted), [])
+        self.assertEqual(
+            check.unemitted_findings({"expr": "label_values(go.goroutine.count, deployment.environment.name)"}, "at", emitted),
+            [],
+        )
+
+    def test_a_missing_inventory_fails_the_check(self) -> None:
+        with mock.patch.object(check, "inventory_path", return_value=None):
+            self.assertTrue(any("inventory is nowhere to read" in finding for finding in self.findings()))
 
 
 class SmokeTest(unittest.TestCase):

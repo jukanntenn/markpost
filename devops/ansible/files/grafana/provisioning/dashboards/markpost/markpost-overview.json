@@ -360,7 +360,7 @@
           "type": "prometheus",
           "uid": "victoria-metrics"
         },
-        "definition": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
+        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -368,7 +368,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
+          "query": "label_values(go.goroutine.count, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

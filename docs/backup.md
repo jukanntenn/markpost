@@ -23,7 +23,7 @@ One pair per environment — production below, staging the same against `group_v
 python3 scripts/vault.py set production b2_repo_key_id b2_repo_app_key
 ```
 
-The nightly jobs report to Healthchecks when two more variables exist: `healthchecks_ping_key` in the environment's vault — the ping key of the Healthchecks project that holds the checks — and `healthchecks_ping_url` in its `group_vars/<env>/vars.yml`, the ping endpoint as this host reaches it, ending in `/ping/`. Without the key the jobs run unreported and only their output in `docker compose logs postgres` tells the outcome.
+The nightly jobs report to Healthchecks when two more variables exist: `healthchecks_ping_key` in the environment's vault — the ping key of the Healthchecks project that holds the checks — and `healthchecks_ping_url` in `group_vars/all.yml`, the LAN ping endpoint every environment reaches, ending in `/ping/`. Without the key the jobs run unreported and only their output in `docker compose logs postgres` tells the outcome.
 
 Create the two checks in that project with the slugs `markpost-<env>-backup` and `markpost-<env>-backup-check`. Each run opens its check with `/start` and closes it with a success ping or with `/fail` carrying the job's output; a ping that cannot be delivered is logged and never fails the job, so the check going late is itself the alert. Suggested check settings:
 

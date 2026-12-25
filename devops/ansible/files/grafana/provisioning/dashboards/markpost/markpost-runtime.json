@@ -10,7 +10,7 @@
         "type": "prometheus",
         "uid": "victoria-metrics"
       },
-      "description": "process.runtime.go.goroutines from the contrib runtime collector — the telemetry-gap alert rules key on this instrument.",
+      "description": "go.goroutine.count from the contrib runtime instrumentation — the telemetry-gap alert rules key on this instrument.",
       "fieldConfig": {
         "defaults": {
           "unit": "short"
@@ -39,7 +39,7 @@
             "uid": "victoria-metrics"
           },
           "editorMode": "code",
-          "expr": "process.runtime.go.goroutines{deployment.environment.name=~\"$env\"}",
+          "expr": "go.goroutine.count{deployment.environment.name=~\"$env\"}",
           "legendFormat": "{{deployment.environment.name}}",
           "range": true,
           "refId": "A"
@@ -286,7 +286,7 @@
           "type": "prometheus",
           "uid": "victoria-metrics"
         },
-        "definition": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
+        "definition": "label_values(go.goroutine.count, deployment.environment.name)",
         "includeAll": true,
         "allValue": ".*",
         "label": "environment",
@@ -294,7 +294,7 @@
         "name": "env",
         "options": [],
         "query": {
-          "query": "label_values(process.runtime.go.goroutines, deployment.environment.name)",
+          "query": "label_values(go.goroutine.count, deployment.environment.name)",
           "refId": "PrometheusVariableQueryEditor-VariableQuery"
         },
         "refresh": 1,

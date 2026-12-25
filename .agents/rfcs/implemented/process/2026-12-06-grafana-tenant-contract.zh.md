@@ -24,28 +24,28 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 
 十二条规则，四个组（`http`、`delivery`、`telemetry`、`logs`），每组每分钟评估一次，与[runbook](../../../../docs/monitoring.zh.md)的清单表对账：
 
-| 规则                                              | 条件                                                       | 持续 | 级别           |
-| ------------------------------------------------- | ---------------------------------------------------------- | ---- | -------------- |
-| `markpost-http-5xx-warn`                          | 请求中 5xx 占比在 5m 内超过 5%                             | 5m   | warning        |
-| `markpost-http-5xx-crit`                          | 请求中 5xx 占比在 2m 内超过 20%                            | 2m   | critical       |
-| `markpost-http-p95`                               | p95 请求时长超过 1s                                        | 10m  | warning        |
-| `markpost-http-rate-collapse`                     | 10m 请求速率低于一小时前取值的 20%                         | 10m  | critical       |
-| `markpost-delivery-backlog`                       | `markpost.delivery.pending` 超过 100                       | 10m  | warning        |
-| `markpost-delivery-backlog-growth`                | 15m 内积压增长 50                                          | 0m   | warning        |
-| `markpost-delivery-failures`                      | `markpost.delivery.failed_total` 速率大于零，每个 `error_category` 一条告警 | 15m | warning        |
-| `markpost-cdn-purge-failures`                     | `markpost.cdn.purge_failure_total` 速率大于零              | 15m  | warning        |
-| `markpost-telemetry-gap-{dev,staging,production}` | 10m 内没有 `process.runtime.go.goroutines` 样本            | 0m   | critical       |
-| `markpost-error-log-rate`                         | 5m 内 ERROR 行数超过 10                                    | 5m   | warning（暂停） |
+| 规则                                          | 条件                                                                        | 持续 | 级别                                       |
+| --------------------------------------------- | --------------------------------------------------------------------------- | ---- | ------------------------------------------ |
+| `markpost-http-5xx-warn`                      | 请求中 5xx 占比在 5m 内超过 5%                                              | 5m   | warning                                    |
+| `markpost-http-5xx-crit`                      | 请求中 5xx 占比在 2m 内超过 20%                                             | 2m   | critical                                   |
+| `markpost-http-p95`                           | p95 请求时长超过 1s                                                         | 10m  | warning                                    |
+| `markpost-http-rate-collapse`                 | 10m 请求速率低于一小时前取值的 20%                                          | 10m  | critical                                   |
+| `markpost-delivery-backlog`                   | `markpost.delivery.pending` 超过 100                                        | 10m  | warning                                    |
+| `markpost-delivery-backlog-growth`            | 15m 内积压增长 50                                                           | 0m   | warning                                    |
+| `markpost-delivery-failures`                  | `markpost.delivery.failed_total` 速率大于零，每个 `error_category` 一条告警 | 15m  | warning                                    |
+| `markpost-cdn-purge-failures`                 | `markpost.cdn.purge_failure_total` 速率大于零                               | 15m  | warning                                    |
+| `markpost-telemetry-gap-{staging,production}` | 10m 内没有 `go.goroutine.count` 样本                                        | 0m   | warning（staging）、critical（production） |
+| `markpost-error-log-rate`                     | 5m 内 ERROR 行数超过 10                                                     | 5m   | warning（暂停）                            |
 
-规则覆盖 dev、staging 与 production。每条应用规则都钉住 `service.name`——把 markpost 与其他租户分开的标签；只有 telemetry-gap 规则按环境切片，每个环境一条，因为环境的静默是唯一只有该环境自己能报告的故障（自[指标接线改造](../architecture/2026-10-11-metrics-wiring-runtime-source.zh.md)起 dev 已发送遥测）。runbook 的单行失败清单交付为两条规则，投递失败与 CDN 清除失败因此以独立阈值告警；telemetry-gap 规则携带 `env` 标签，因为 Alertmanager 格式的标签名装不下带点的 `deployment.environment.name`。`noDataState` 在每条规则上都是 OK：序列缺席意味着「没有流量」——或者管线本身断了，而后者正是 telemetry-gap 规则在其余规则保持安静时开火的情形；可用性本身归 kuma 管。ERROR 日志速率规则以暂停状态交付：日志数据源发出的是整数帧，Grafana 13.2.1 的告警表达式拒收，插件发出数值帧之前，HTTP 看板的 ERROR 趋势面板负责让速率保持可见。
+规则覆盖 dev、staging 与 production。每条应用规则都钉住 `service.name`——把 markpost 与其他租户分开的标签；只有 telemetry-gap 规则按环境切片，staging 与 production 各一条，因为环境的静默是唯一只有该环境自己能报告的故障；dev 把遥测送到看板，但不欠任何正常运行时间，所以没有断流规则（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）。runbook 的单行失败清单交付为两条规则，投递失败与 CDN 清除失败因此以独立阈值告警；telemetry-gap 规则携带 `env` 标签，因为 Alertmanager 格式的标签名装不下带点的 `deployment.environment.name`。`noDataState` 在每条规则上都是 OK：序列缺席意味着「没有流量」——或者管线本身断了，而后者正是 telemetry-gap 规则在其余规则保持安静时开火的情形；可用性本身归 kuma 管。ERROR 日志速率规则以暂停状态交付：日志数据源发出的是整数帧，Grafana 13.2.1 的告警表达式拒收，插件发出数值帧之前，HTTP 看板的 ERROR 趋势面板负责让速率保持可见。
 
 ### 规范文件形态
 
 一条规则写明一个数据源查询（`refId` A）和一个 threshold 节点（`refId` B），并写 `condition: B`。Grafana 会补全它要补全的字段——`orgId`、`intervalMs`、`maxDataPoints`、模型内部的诸项——但有两处约束不是默认值。每个查询都是即时查询：无论 `relativeTimeRange` 写了什么，Grafana 都在一个时间点上评估它，但每个范围的 `from` 不大于 `to` 时它拒绝整个文件（`pkg/services/ngalert/models/alert_query.go:69-72`），因此每个 `from` 只镜像该查询自己的回看窗口，不多不少。summary 做不了算术：Go 模板没有运算符，Grafana 会在每次评估时记录「Error in expanding template」而注解出来是空的——百分比因此放到查询里算，阈值也写成百分比。
 
-两个状态要写明，因为它们的默认值不同：`noDataState` 在每条规则上都是 OK，默认值会在流量一停时就告警；`execErrState` 是 Alerting——默认值本身——写明是为了免得读者去查。每条规则写明自己的看板（`dashboardUid` 与 `panelId`，外加一条 `runbook` 注解）。telemetry-gap 规则键在 `process.runtime.go.goroutines` 上——OpenTelemetry Go SDK 的稳定名称；没有任何东西发送 `go.goroutine.count`，而对一个没人发送的名称做 `absent_over_time` 永远不会停止触发。数据源 uid 是平台的三个：`victoria-metrics`、`victoria-logs`（插件 `victoriametrics-logs-datasource`）与 `jaeger`。
+两个状态要写明，因为它们的默认值不同：`noDataState` 在每条规则上都是 OK，默认值会在流量一停时就告警；`execErrState` 是 Alerting——默认值本身——写明是为了免得读者去查。每条规则写明自己的看板（`dashboardUid` 与 `panelId`，外加一条 `runbook` 注解）。telemetry-gap 规则键在 `go.goroutine.count` 上——服务端发出的运行时 gauge：对一个没人发送的名称做 `absent_over_time` 永远不会停止触发。数据源 uid 是平台的三个：`victoria-metrics`、`victoria-logs`（插件 `victoriametrics-logs-datasource`）与 `jaeger`。
 
-规则经 `deleteRules` 离开实例：provisioning 按 uid 增改、永不删除，因此一条从文件里拿掉的规则会一直运行，直到它的 uid 被列在那里。今天没有规则列在其中。
+规则经 `deleteRules` 离开实例：provisioning 按 uid 增改、永不删除，因此一条从文件里拿掉的规则会一直运行，直到它的 uid 被列在那里。`markpost-telemetry-gap-dev` 是列在其中的那一条。
 
 ### 看板
 
@@ -96,7 +96,7 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 - **启动时的共享波及范围。** 任何租户的无效文件仍会在下次启动时夺走所有租户的告警，冒烟约束不了别的租户交付什么；它只约束本项目的文件。
 - **生效不由我们强求。** 告警规则在平台下次应用其 provisioning 时才生效，在那之前实例继续评估它已持有的规则。平台的日志是唯一信号；本仓库既缩短不了这段滞后，也看不见它。
 - **证明需要平台在线。** 冒烟针对平台容器所用的镜像运行，hs1 上的 Grafana 停机或重建中会阻塞推送——这是有意的，因为拿任何别的镜像证明文件什么也证明不了。
-- **文件与后端一起落地。** telemetry-gap 规则与 runtime 看板键在 `process.runtime.go.goroutines` 上；尚未发出该名称的后端会让看板空白、gap 规则持续开火。
+- **文件与后端一起落地。** telemetry-gap 规则与 runtime 看板键在 `go.goroutine.count` 上，静态检查把每条查询点名的指标拿到服务端生成的清单里对照——查询点不到服务端没有发出的指标（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）。
 - **带点的指标名假设平台的 collector 把 OTLP 原生转发给 VictoriaMetrics**——经过一层 Prometheus 翻译就会改名，所有查询随之沉寂。
 - **阈值。** 每个阈值都是起点，存储里也没有早于平台迁到 hs1 的历史。
 - **平台侧缺口。** 根策略的默认接收端是 `markpost-alerts`，实例第三个租户的全部告警因此落进 markpost 的通道；实例未设置根 URL，通知里的链接指向 localhost；mailrise 把所有收件人路由到同一个飞书机器人；实例每次启动都从 grafana.com 更新未固定版本的前置插件。以上都属于拥有投递的 devops 仓库。

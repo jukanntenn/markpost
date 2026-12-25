@@ -63,16 +63,16 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 | 应用 / 业务 / 管线 | Grafana                         | RED 信号、投递积压、错误日志速率、遥测断流 |
 | 定时任务           | Healthchecks                    | 保留清扫、每夜备份或备份检查超时未到或失败 |
 
-markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml)（`ansible-playbook devops/ansible/grafana-tenant.yml`）推送到平台（平台归外部 devops 仓库所有，位于与部署目标不同机的 hs1 上），与环境无关且幂等（未变更的文件为零操作拷贝）。markpost 只交付规则：告警发往何处——接触点与通知策略——归平台所有、对所有项目一致，不在本仓库。playbook 不持有任何 Grafana 登录凭据；在第一个字节到达平台之前，它先做静态检查（[`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)），再用平台自己的镜像起一个一次性 Grafana 验证这些文件能被原样加载。规则覆盖 dev、staging 与 production。规则清单（阈值为起点，跑两周基线后再调）:
+markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`，由独立 playbook [`grafana-tenant.yml`](../devops/ansible/grafana-tenant.yml)（`ansible-playbook devops/ansible/grafana-tenant.yml`）推送到平台（平台归外部 devops 仓库所有，位于与部署目标不同机的 hs1 上），与环境无关且幂等（未变更的文件为零操作拷贝）。markpost 只交付规则：告警发往何处——接触点与通知策略——归平台所有、对所有项目一致，不在本仓库。playbook 不持有任何 Grafana 登录凭据；在第一个字节到达平台之前，它先做静态检查（[`scripts/check_grafana_files.py`](../scripts/check_grafana_files.py)）——布局、Grafana 读取的键，以及每条查询点名的指标都拿到服务端清单 [`docs/metrics.zh.md`](metrics.zh.md) 里对照——再用平台自己的镜像起一个一次性 Grafana 验证这些文件能被原样加载。规则覆盖 dev、staging 与 production。规则清单（阈值为起点，跑两周基线后再调）:
 
-| 规则                           | 条件                                   | For    | 级别                |
-| ------------------------------ | -------------------------------------- | ------ | ------------------- |
-| HTTP 5xx 比例超 5% / 20%       | 5xx 占请求速率比例（5m）               | 5m/2m  | warning/critical    |
-| HTTP p95 延迟超 1s             | `histogram_quantile(0.95, …)`          | 10m    | warning             |
-| 请求速率塌陷                   | 10m 速率 < 1 小时前基线的 20%          | 10m    | critical            |
-| 投递积压超 100 / 15m 增长超 50 | `markpost.delivery.pending`            | 10m/0m | warning（领先指标） |
-| 投递 / CDN 清除失败            | 失败计数器速率 > 0                     | 15m    | warning             |
-| 遥测断流（按环境）             | runtime gauge 10m 无数据——管线自身挂了 | 0m     | critical            |
+| 规则                            | 条件                                        | For    | 级别                |
+| ------------------------------- | ------------------------------------------- | ------ | ------------------- |
+| HTTP 5xx 比例超 5% / 20%        | 5xx 占请求速率比例（5m）                    | 5m/2m  | warning/critical    |
+| HTTP p95 延迟超 1s              | `histogram_quantile(0.95, …)`               | 10m    | warning             |
+| 请求速率塌陷                    | 10m 速率 < 1 小时前基线的 20%               | 10m    | critical            |
+| 投递积压超 100 / 15m 增长超 50  | `markpost.delivery.pending`                 | 10m/0m | warning（领先指标） |
+| 投递 / CDN 清除失败             | 失败计数器速率 > 0                          | 15m    | warning             |
+| 遥测断流（staging、production） | 10m 没有 `go.goroutine.count`——管线自身挂了 | 0m     | warning / critical  |
 
 ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Grafana 13.2.1 的告警表达式拒绝;待插件输出数值帧后启用(HTTP 看板的 ERROR 趋势面板 meantime 持续展示其速率)。
 
@@ -104,7 +104,7 @@ ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Graf
 
 ## 定时任务（Healthchecks）
 
-服务进程的保留清扫报到 Healthchecks 检查 `markpost-<env>-retention`（cron `15 4 * * *`，UTC，grace 1 小时）：每次清扫用 `/start` 打开它，再以带删除计数的成功 ping 或 `/fail` 收尾。postgres 容器里的每夜备份任务以同样方式报到另外两个检查（[docs/backup.zh.md](backup.zh.md)）。ping URL 由 `group_vars/<env>/vars.yml` 的 `healthchecks_ping_url` 与入库的 `healthchecks_ping_key` 拼出；没有这把键，每个任务照跑，只是不上报；入库了这把键却没有这个 URL（须以 `/ping/` 结尾）时，部署拒绝启动。
+服务进程的保留清扫报到 Healthchecks 检查 `markpost-<env>-retention`（cron `15 4 * * *`，UTC，grace 1 小时）：每次清扫用 `/start` 打开它，再以带删除计数的成功 ping 或 `/fail` 收尾。postgres 容器里的每夜备份任务以同样方式报到另外两个检查（[docs/backup.zh.md](backup.zh.md)）。ping URL 由 `group_vars/all.yml` 的 `healthchecks_ping_url` 与入库的 `healthchecks_ping_key` 拼出；没有这把键，每个任务照跑，只是不上报；入库了这把键却没有这个 URL（须以 `/ping/` 结尾）时，部署拒绝启动。
 
 <a id="host-metrics"></a>
 

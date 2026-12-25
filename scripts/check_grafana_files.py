@@ -10,8 +10,10 @@ anything:
 
   static (default)   the files alone: the layout, the keys Grafana 13.2.1
                      reads, this project's namespace (the markpost folder,
-                     markpost-* uids) and the datasource uids the platform
-                     pins. Needs PyYAML and no Grafana;
+                     markpost-* uids), the datasource uids the platform
+                     pins, and the metrics the queries name — each held
+                     against the backend's inventory, docs/metrics.md. Needs
+                     PyYAML and no Grafana;
                      scripts/check_grafana_files_test.py runs it in CI.
   --smoke --image    a throwaway Grafana, started on the tree from the image
                      the platform runs: Grafana boots on it and loaded exactly
@@ -64,6 +66,19 @@ DATASOURCE_TYPES = {
     "jaeger": "jaeger",
 }
 EXPRESSION_UID = "__expr__"
+
+# Every instrument the backend emits, generated from its code by
+# backend/tools/metricsdoc. A query that names a metric outside it selects no
+# series — and absent_over_time on such a name never stops firing. The playbook
+# copies the inventory beside this script for the smoke on hs1.
+INVENTORY = REPO_ROOT / "docs/metrics.md"
+INVENTORY_ROW = re.compile(r"^\|\s*`([a-z0-9_.]+)`", re.M)
+# A dotted lowercase name that a query follows with a selector or a call, and
+# the metric label_values takes as its first argument.
+METRIC_IN_QUERY = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)(?=\s*[({])")
+LABEL_VALUES_METRIC = re.compile(r"\blabel_values\(\s*([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)")
+# The series a histogram exposes in the store, beyond its own name.
+HISTOGRAM_SERIES = re.compile(r"_(?:bucket|count|sum)$")
 
 # Keys of Grafana 13.2.1's schemas (pkg/services/provisioning, with the
 # alerting types of the grafana/alerting module it vendors). The decoder
@@ -451,6 +466,53 @@ def rule_findings(
             findings.append(f"{at}: panelId {panel_id} is not a panel of the dashboard {dashboard_uid!r}")
 
 
+def inventory_path() -> Path | None:
+    """Where the backend's inventory is: the repo's, or the copy beside this script."""
+    beside = Path(__file__).resolve().parent / INVENTORY.name
+    return INVENTORY if INVENTORY.is_file() else beside if beside.is_file() else None
+
+
+def emitted_metrics() -> frozenset[str] | None:
+    """The instrument names the inventory lists; None when it is nowhere to read."""
+    path = inventory_path()
+    if path is None:
+        return None
+    return frozenset(INVENTORY_ROW.findall(path.read_text(encoding="utf-8")))
+
+
+# Where a dashboard or a rules file keeps a query: a target's expr, and a
+# template variable's definition and query (the latter itself a mapping).
+EXPRESSION_KEYS = frozenset({"expr", "definition", "query"})
+
+
+def expressions(node: object):
+    """Every query expression in a dashboard or a rules file, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in EXPRESSION_KEYS:
+                if isinstance(value, str):
+                    yield value
+                    continue
+                if isinstance(value, dict) and isinstance(value.get("query"), str):
+                    yield value["query"]
+                    value = {name: inner for name, inner in value.items() if name != "query"}
+            yield from expressions(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from expressions(value)
+
+
+def unemitted_findings(node: object, at: str, emitted: frozenset[str]) -> list[str]:
+    """A finding per metric the queries in `node` name and the backend does not emit."""
+    return [
+        f"{at}: a query names {name!r}, which the backend does not emit — it selects no series "
+        f"(docs/{INVENTORY.name})"
+        for expr in expressions(node)
+        for name in sorted(set(METRIC_IN_QUERY.findall(expr) + LABEL_VALUES_METRIC.findall(expr)))
+        if HISTOGRAM_SERIES.sub("", name) not in emitted
+    ]
+
+
 def check_tree(tree: Path) -> tuple[list[str], Expected]:
     """The static check. Returns what Grafana must hold too, findings or not."""
     expected = Expected()
@@ -460,13 +522,24 @@ def check_tree(tree: Path) -> tuple[list[str], Expected]:
         if not belongs_here(rel)
     ]
     findings += provider_findings(load_yaml(tree / PROVIDER, PROVIDER, findings))
+    emitted = emitted_metrics()
+    if emitted is None:
+        findings.append(
+            f"docs/{INVENTORY.name}: the backend's metric inventory is nowhere to read, "
+            "so no query could be checked against it"
+        )
     dashboards: dict[str, object] = {}
     for path in sorted((tree / "dashboards" / TENANT).glob("*.json")):
         more, dashboard = dashboard_findings(path, expected)
         findings += more
         if isinstance(dashboard, dict) and isinstance(dashboard.get("uid"), str):
             dashboards[dashboard["uid"]] = dashboard
-    findings += rules_findings(load_yaml(tree / RULES, RULES, findings), expected, dashboards)
+        if emitted is not None:
+            findings += unemitted_findings(dashboard, f"dashboards/{TENANT}/{path.name}", emitted)
+    config = load_yaml(tree / RULES, RULES, findings)
+    findings += rules_findings(config, expected, dashboards)
+    if emitted is not None:
+        findings += unemitted_findings(config, RULES, emitted)
     if not findings and (not expected.dashboards or not any(expected.rules.values())):
         findings.append("the tree holds no dashboard or rule Grafana could load")
     return findings, expected

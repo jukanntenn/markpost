@@ -55,6 +55,25 @@
           reaches, ending in /ping/.
       when: healthchecks_ping_key is defined
 
+    # WAL archival tier (staging + production, on `archival_enabled`; MRFC
+    # 2026-07-09-wal-archival-disaster-recovery). Staging is the promotion
+    # gate and rehearses the production shape, each environment against its
+    # own bucket and vault pair.
+    #
+    # The image also carries the nightly backup and check jobs
+    # (files/backup.py), run by the container's own crond and reported to
+    # Healthchecks. Its tag names the content of the two build inputs, so
+    # compose rebuilds exactly when they change — a deploy that touches
+    # neither keeps the image, and with it the running postgres.
+    - name: Record the archival image id from its build inputs
+      ansible.builtin.set_fact:
+        # Both files' exact bytes — the file lookup strips trailing newlines
+        # by default — so the id equals
+        # `cat postgres-archival.Dockerfile backup.py | sha256sum | cut -c1-12`.
+        archival_image_id: >-
+          {{ ((lookup('file', playbook_dir ~ '/files/postgres-archival.Dockerfile', rstrip=False)
+              + lookup('file', playbook_dir ~ '/files/backup.py', rstrip=False)) | hash('sha256'))[:12] }}
+
     # Each rendered file is validated before it replaces the live one, while
     # no container has stopped: the compose render through the compose engine,
     # the Caddyfile through the caddy of the image about to serve it (its
@@ -142,25 +161,6 @@
     # reload happens before the container and traffic flip.
     - name: Flush gateway handlers before the traffic flip
       ansible.builtin.meta: flush_handlers
-
-    # WAL archival tier (staging + production, on `archival_enabled`; MRFC
-    # 2026-07-09-wal-archival-disaster-recovery). Staging is the promotion
-    # gate and rehearses the production shape, each environment against its
-    # own bucket and vault pair.
-    #
-    # The image also carries the nightly backup and check jobs
-    # (files/backup.py), run by the container's own crond and reported to
-    # Healthchecks. Its tag names the content of the two build inputs, so
-    # compose rebuilds exactly when they change — a deploy that touches
-    # neither keeps the image, and with it the running postgres.
-    - name: Record the archival image id from its build inputs
-      ansible.builtin.set_fact:
-        # Both files' exact bytes — the file lookup strips trailing newlines
-        # by default — so the id equals
-        # `cat postgres-archival.Dockerfile backup.py | sha256sum | cut -c1-12`.
-        archival_image_id: >-
-          {{ ((lookup('file', playbook_dir ~ '/files/postgres-archival.Dockerfile', rstrip=False)
-              + lookup('file', playbook_dir ~ '/files/backup.py', rstrip=False)) | hash('sha256'))[:12] }}
 
     - name: Copy postgres archival Dockerfile
       ansible.builtin.copy:

@@ -97,7 +97,7 @@ Schema changes are versioned SQL migrations embedded in the binary (`backend/int
 
 ## 3. Staging (oect @ 192.168.5.50)
 
-Staging mirrors the production topology (Postgres via Unix socket) without Cloudflare and without HTTPS (`tls_profile: http`; the public URL `https://markpost.bytehome.fun` terminates at a tunnel). It is the promotion gate for production: it runs a pinned Docker Hub release rather than a floating tag, so the artifact validated here is byte-identical to the one production will run.
+Staging mirrors the production topology (Postgres via Unix socket) without Cloudflare. The container serves plain HTTP on the published port (`tls_profile: http`); TLS terminates at the LAN reverse proxy (nginx-proxy-manager) that serves `https://markpost.lan.bytehome.fun` — the address `public_url` names, reachable from the LAN and through EasyTier. It is the promotion gate for production: it runs a pinned Docker Hub release rather than a floating tag, so the artifact validated here is byte-identical to the one production will run.
 
 ### Deploy / update
 
@@ -248,15 +248,15 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 
 ### Environment variable matrix
 
-| Variable           | dev                                                      | staging                          | production                                 |
-| ------------------ | -------------------------------------------------------- | -------------------------------- | ------------------------------------------ |
-| `image`            | `192.168.5.200:5001/markpost:main`                       | `jukanntenn/markpost:<pinned>`   | `jukanntenn/markpost:<pinned>`             |
-| `expected_version` | `git describe --tags --always` of the deploying checkout | `<pinned git tag>`               | `<pinned git tag>`                         |
-| `host_port`        | `8089`                                                   | `8089`                           | `8080`                                     |
-| `tls_profile`      | `http`                                                   | `http` (tunnel terminates HTTPS) | `http` (host Caddy gateway terminates TLS) |
-| `public_url`       | `http://192.168.5.200:8089`                              | `https://markpost.bytehome.fun`  | `https://markpost.cc`                      |
-| `debug`            | `true`                                                   | `false`                          | `false`                                    |
-| `cloudflare_cidrs` | _(unset)_                                                | _(unset)_                        | CF CIDR list                               |
+| Variable           | dev                                                      | staging                                   | production                                 |
+| ------------------ | -------------------------------------------------------- | ----------------------------------------- | ------------------------------------------ |
+| `image`            | `192.168.5.200:5001/markpost:main`                       | `jukanntenn/markpost:<pinned>`            | `jukanntenn/markpost:<pinned>`             |
+| `expected_version` | `git describe --tags --always` of the deploying checkout | `<pinned git tag>`                        | `<pinned git tag>`                         |
+| `host_port`        | `8089`                                                   | `8089`                                    | `8080`                                     |
+| `tls_profile`      | `http`                                                   | `http` (LAN reverse proxy terminates TLS) | `http` (host Caddy gateway terminates TLS) |
+| `public_url`       | `http://192.168.5.200:8089`                              | `https://markpost.lan.bytehome.fun`       | `https://markpost.cc`                      |
+| `debug`            | `true`                                                   | `false`                                   | `false`                                    |
+| `cloudflare_cidrs` | _(unset)_                                                | _(unset)_                                 | CF CIDR list                               |
 
 staging and production pin the same version (`markpost_version` in their group_vars): staging is the promotion gate, so the artifact validated there must be byte-identical to what production runs.
 
@@ -264,7 +264,7 @@ staging and production pin the same version (`markpost_version` in their group_v
 
 The playbook's final task runs `scripts/check_deploy.py` from the controller:
 
-1. Polls `{public_url}/api/v1/health` until `{"status": "ok"}` (5s interval, 120s timeout) — through the path real visitors use (LAN for dev, tunnel for staging, Cloudflare edge for production), so a broken port/Caddy/edge path fails the deploy even though the container itself is healthy.
+1. Polls `{public_url}/api/v1/health` until `{"status": "ok"}` (5s interval, 120s timeout) — through the path real visitors use (LAN for dev, the LAN reverse proxy for staging, Cloudflare edge for production), so a broken port/Caddy/edge path fails the deploy even though the container itself is healthy. The controller must therefore resolve and reach the environment's `public_url`; staging's is LAN-only.
 2. Compares `{public_url}/api/v1/version` against the expected version: the deploying checkout's `git describe --tags --always` output for dev (`main`-tag deploys), or the pinned git tag for staging/production. This catches a container that is up but still running the previous image.
 
 On failure, check `docker compose logs markpost` on the host. There is no automatic rollback — migrations have usually already run by the time the app is up, so the recovery path is fix-forward and redeploy.

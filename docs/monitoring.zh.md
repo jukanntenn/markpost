@@ -31,11 +31,11 @@ markpost 的可用性由自托管的 [uptime-kuma](https://github.com/louislam/u
 | markpost · production | markpost · prod · homepage (edge)       | HTTP(s)              | URL `https://markpost.cc/`，接受状态 200；开启 `markpost.cc` 的证书与域名到期通知        |
 | markpost · production | markpost · prod · origin readiness      | HTTP(s) - Json Query | URL `https://markpost.cc/api/v1/ready`；Json Query `status`、运算符 `==`、期望值 `ready` |
 | markpost · production | markpost · prod · host heartbeat (push) | Push                 | Interval `120`、Retries `2`；push URL 是 vault 里的秘密（见[心跳](#heartbeat)）          |
-| markpost · staging    | markpost · stg · homepage (edge)        | HTTP(s)              | URL `https://markpost.bytehome.fun/`，接受状态 200                                       |
+| markpost · staging    | markpost · stg · homepage (edge)        | HTTP(s)              | URL `https://markpost.lan.bytehome.fun/`，接受状态 200                                   |
 | markpost · staging    | markpost · stg · origin readiness       | HTTP(s) - Json Query | URL `http://192.168.5.50:8089/api/v1/ready`；Json Query `status` == `ready`              |
 | markpost · staging    | markpost · stg · host heartbeat (push)  | Push                 | Interval `120`、Retries `2`——与生产对称                                                  |
 
-**Push URL 契约**：vault 中的 push URL 是**裸**端点、不带查询后缀，且按各生产者的可达性选择主机形态：生产（vps1 上）走公网路由（`https://uptime-kuma.bytehome.fun/api/push/<token>`），staging 主机走内网（`http://192.168.5.50:3001/api/push/<token>`）——它到 vps2 的出站会挂起（家宽 IP 在那边不被接受），公网形态会静默超时。服务进程追加 `?status=up|down&msg=…`。若 URL 已带一段 `?status=…`（kuma 界面复制出来的形态）会产生重复参数，kuma 把 status 读成"非 up"——每次真实推送都会把监控项打成 down。
+**Push URL 契约**：vault 中的 push URL 是**裸**端点、不带查询后缀，且按各生产者的可达性选择主机形态——两个环境现在都是经内网到达 kuma（`http://192.168.5.50:3001/api/push/<token>`）：staging 主机直连，生产自 2026-12-25 起经主机上的 EasyTier 成员（由 devops 运维仓库持有）到达，公网路由（`https://uptime-kuma.bytehome.fun`）同日退役。staging 从未用过那条路由：它到那里的出站会挂起（家宽 IP 在那边不被接受），公网形态会静默超时。服务进程追加 `?status=up|down&msg=…`。若 URL 已带一段 `?status=…`（kuma 界面复制出来的形态）会产生重复参数，kuma 把 status 读成"非 up"——每次真实推送都会把监控项打成 down。
 
 证书与域名到期通知按 kuma 全局阈值触发（默认剩余 7/14/21 天）。stg · origin readiness 直探内网地址，因此入口故障与实例故障可区分。
 
@@ -124,6 +124,6 @@ ERROR 日志速率规则当前为 **paused**:日志数据源输出整数帧,Graf
 | readiness（503）+ 心跳 `down`     | 数据库故障                            | `docker compose logs postgres`；磁盘空间                                                              |
 | 仅心跳红                          | 服务进程的心跳，或 kuma 可达性        | 在应用日志里搜 `heartbeat push failed`；核对 config.toml 里的 push URL                                |
 | 遥测断流（Grafana,按环境）        | 应用活着但遥测路径断了                | 该环境到 collector 的可达性；观测服务器上 `docker logs otelcol`                                       |
-| Beszel agent 离线（经飞书）       | ttyo 活着但 agent/路由/hub 故障       | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps`——agent 归 devops 运维仓库；hub 可达性 |
+| Beszel agent 离线（经飞书）       | 源站活着但 agent/路由/hub 故障        | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps`——agent 归 devops 运维仓库；hub 可达性 |
 
 **遥测生产方 token。** markpost 在该管道中的生产方一侧，是 hs1 上 collector 共享 token 文件里属于自己的三行 bearer token——[`otelcol-tokens.yml`](../devops/ansible/otelcol-tokens.yml) 一次运行幂等写入全部三行（`ansible-playbook devops/ansible/otelcol-tokens.yml`；每个环境的 `otel_otlp_token` 入库前保持跳过、运行保持绿色）。collector 对文件热重载，不涉及重启。轮换 = 更新 vault 值（`python3 scripts/vault.py set <env> otel_otlp_token`），然后重跑该 playbook。

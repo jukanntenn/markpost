@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/implemented/process/2026-12-24-staging-canonical-url-lan-entry.md
+2026-12-24-staging-canonical-url-lan-entry.md: 9273b5164a9140af57665d68b5bdba8f75b12750
+2026-12-24-staging-canonical-url-lan-entry.zh.md: 21e150776ec3bdb0e193326a977d910a59e488de

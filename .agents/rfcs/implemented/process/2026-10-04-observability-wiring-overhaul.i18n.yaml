@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-10-04-observability-wiring-overhaul.md
-2026-10-04-observability-wiring-overhaul.md: 3478d5ff70672ad31d6c9192740105cded3da2e2
-2026-10-04-observability-wiring-overhaul.zh.md: 6a57b8b0379025c404d22759cacdfce75fe0c154
+2026-10-04-observability-wiring-overhaul.md: b7e959b6929f64b3ef79af6d7acabe1bdd5fbb28
+2026-10-04-observability-wiring-overhaul.zh.md: 4696801e44dc9eb06b27b59012a6a5fee4f08927

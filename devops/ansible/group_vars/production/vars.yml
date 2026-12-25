@@ -1,5 +1,5 @@
 ---
-# production (ttyo @ 43.133.160.29) — the SaaS origin behind Cloudflare.
+# production (tsv @ 43.172.75.124; on ttyo until its retirement) — the SaaS origin behind Cloudflare.
 # The edge connects to host port 443, terminated by the host's systemd Caddy
 # (the shared gateway; TLS = Origin CA cert). markpost joins as a conf.d site
 # block proxying to the container, which serves plain HTTP published
@@ -71,9 +71,15 @@ b2_bucket: markpost-backups
 
 # --- OTLP telemetry (3-env separation, MRFC 2026-09-19-otlp-observability-stack) ---
 otel_service_name: "markpost"
-# Public OTLP ingress behind the vps2 caddy (MRFC
-# 2026-09-19-otlp-observability-stack). The per-env producer token lives in
-# this env's vault.yml as otel_otlp_token; with either var unset the app
+# The collector on the observability server, over the LAN — the same address
+# dev and staging use. This host reaches it through an EasyTier member on the
+# host (devops ops repo, ansible/playbooks/easytier.yml), since 2026-12-25.
+# Until then it was the public ingress behind the vps2 caddy (MRFC
+# 2026-09-19-otlp-observability-stack): its frp tunnel carried nothing in
+# its last week on frps's own counters, left with the public edge's first
+# narrowing, and the edge itself followed. The per-env producer token lives
+# in this env's vault.yml as otel_otlp_token (verified against this port on
+# 2026-12-25: an empty export answers 200); with either var unset the app
 # falls back to the files-only pipeline.
-otel_otlp_endpoint: "https://otlp.bytehome.fun"
+otel_otlp_endpoint: "http://192.168.5.57:4318"
 # otel_otlp_token lives in this env's vault.yml (user-provided).

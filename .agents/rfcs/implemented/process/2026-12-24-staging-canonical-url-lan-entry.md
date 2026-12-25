@@ -13,7 +13,7 @@ English | [中文](2026-12-24-staging-canonical-url-lan-entry.zh.md)
 Staging's `public_url` is `https://markpost.lan.bytehome.fun` (`devops/ansible/group_vars/staging/vars.yml`). It is the LAN edge: nginx-proxy-manager on the staging host terminates TLS with the `*.lan.bytehome.fun` certificate and forwards to the published `host_port`, which keeps serving plain HTTP (`tls_profile: http`). Per consumer:
 
 - **Card links** are `https://markpost.lan.bytehome.fun/<qid>`, reachable where that name resolves and routes: the LAN and EasyTier.
-- **CORS** allows that one origin; the frontend calls the API same-origin, so both the LAN entry and the tunnel entry keep working in a browser.
+- **CORS** allows that one origin, and — gin-contrib/cors's rule — any request whose `Origin` names the host it was sent to; the frontend calls the API same-origin, so both the LAN entry and the tunnel entry keep working in a browser.
 - **OAuth** stays disabled on staging (no client id is vaulted there), so the redirect URL is not in play.
 - **Deploy verification** keeps polling `{public_url}` from the controller, so a staging deploy needs a controller that resolves and reaches the LAN name.
 - **The tunnel entry** (`https://markpost.bytehome.fun`) is not removed: it serves the same container as an alias, and [the availability monitor](../../../../docs/monitoring.md) keeps watching it; it is not the value of `public_url`.
@@ -29,4 +29,4 @@ Bought: card links resolve on the path the alert mail itself takes, and the inst
 
 Cost: staging's links open only where the LAN name is reachable: the LAN and EasyTier, not the public Internet; a staging deploy runs from a controller that reaches it.
 
-Verification: the rendered `config.toml` on the staging host carries the LAN URL in `[server]` and `[cors]`; with that config running, a request carrying the LAN `Origin` passes the CORS middleware while one carrying the tunnel origin is answered 403; the playbook's trailing health and version check passes against the LAN URL; a Grafana test notification relayed through mailrise is stored, delivered through the `alert` channel, and its page answers 200 at the LAN URL.
+Verification: the rendered `config.toml` on the staging host carries the LAN URL in `[server]` and `[cors]`; with that config running, a request sent to the LAN entry passes the CORS middleware when it carries the LAN `Origin` and is answered 403 when it carries the tunnel one, while on the tunnel entry a request carrying its own origin still passes; the playbook's trailing health and version check passes against the LAN URL; a Grafana test notification relayed through mailrise is stored, delivered through the `alert` channel, and its page answers 200 at the LAN URL.

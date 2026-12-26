@@ -1,7 +1,9 @@
 ---
 # dev (fn @ 192.168.5.200) — remote fast-iteration environment. Self-hosted,
-# mirrors production topology as closely as possible but without Cloudflare and
-# without HTTPS. Caddy serves plain HTTP. Crashing it is acceptable.
+# mirrors production topology as closely as possible but without Cloudflare.
+# The container serves plain HTTP on the published port (tls_profile: http);
+# TLS terminates at the LAN reverse proxy in front of it. Crashing it is
+# acceptable.
 
 env: dev
 
@@ -15,10 +17,13 @@ image: "{{ registry }}/markpost:{{ image_tag }}"
 # / bookmarks point at it). The container-side port is the shared caddy_port.
 host_port: 8089
 
-# External base URL for delivery notification links and OAuth redirects. dev is
-# LAN-only HTTP (no tunnel/domain), so this points at the host's LAN IP and the
-# published host_port. Feishu clients on the LAN resolve this to reach Caddy.
-public_url: "http://192.168.5.200:8089"
+# The base of every link markpost hands out: the page URL in each Feishu card,
+# the single CORS origin, the OAuth redirect. It is the LAN entry:
+# nginx-proxy-manager terminates TLS for *.lan.bytehome.fun and forwards to
+# host_port — the entry staging made its own in
+# .agents/rfcs/implemented/process/2026-12-24-staging-canonical-url-lan-entry.md.
+# Feishu clients on the LAN and on the EasyTier mesh resolve it to reach Caddy.
+public_url: "https://markpost-dev.lan.bytehome.fun"
 
 # TLS profile for the rendered Caddyfile: http = plain HTTP, auto_https off.
 tls_profile: http
@@ -38,9 +43,11 @@ app_dirs:
   - "{{ app_path }}/data"
 
 # --- OTLP telemetry (3-env separation, MRFC 2026-09-19-otlp-observability-stack) ---
-# dev connects directly to the NAS collector over the LAN; markpost-dev is
-# the service.name every store and dashboard keys on. Token is vaulted.
-otel_otlp_endpoint: "http://192.168.5.57:4318"
+# The collector, by name: every environment reaches it through the LAN reverse
+# proxy's otlp.lan.bytehome.fun, from the LAN and from the EasyTier mesh
+# alike. markpost-dev is the service.name every store and dashboard keys on.
+# Token is vaulted.
+otel_otlp_endpoint: "https://otlp.lan.bytehome.fun"
 otel_service_name: "markpost-dev"
 # otel_otlp_token lives in this env's vault.yml (user-provided).
 

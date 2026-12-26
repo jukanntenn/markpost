@@ -24,32 +24,32 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 
 十二条规则，四个组（`http`、`delivery`、`telemetry`、`logs`），每组每分钟评估一次，与[runbook](../../../../docs/monitoring.zh.md)的清单表对账：
 
-| 规则                                              | 条件                                                       | 持续 | 级别           |
-| ------------------------------------------------- | ---------------------------------------------------------- | ---- | -------------- |
-| `markpost-http-5xx-warn`                          | 请求中 5xx 占比在 5m 内超过 5%                             | 5m   | warning        |
-| `markpost-http-5xx-crit`                          | 请求中 5xx 占比在 2m 内超过 20%                            | 2m   | critical       |
-| `markpost-http-p95`                               | p95 请求时长超过 1s                                        | 10m  | warning        |
-| `markpost-http-rate-collapse`                     | 10m 请求速率低于一小时前取值的 20%                         | 10m  | critical       |
-| `markpost-delivery-backlog`                       | `markpost.delivery.pending` 超过 100                       | 10m  | warning        |
-| `markpost-delivery-backlog-growth`                | 15m 内积压增长 50                                          | 0m   | warning        |
-| `markpost-delivery-failures`                      | `markpost.delivery.failed_total` 速率大于零，每个 `error_category` 一条告警 | 15m | warning        |
-| `markpost-cdn-purge-failures`                     | `markpost.cdn.purge_failure_total` 速率大于零              | 15m  | warning        |
-| `markpost-telemetry-gap-{dev,staging,production}` | 10m 内没有 `process.runtime.go.goroutines` 样本            | 0m   | critical       |
-| `markpost-error-log-rate`                         | 5m 内 ERROR 行数超过 10                                    | 5m   | warning（暂停） |
+| 规则                                              | 条件                                                                        | 持续 | 级别     |
+| ------------------------------------------------- | --------------------------------------------------------------------------- | ---- | -------- |
+| `markpost-http-5xx-warn`                          | 请求中 5xx 占比在 5m 内超过 5%                                              | 5m   | warning  |
+| `markpost-http-5xx-crit`                          | 请求中 5xx 占比在 2m 内超过 20%                                             | 2m   | critical |
+| `markpost-http-p95`                               | p95 请求时长超过 1s                                                         | 10m  | warning  |
+| `markpost-http-rate-collapse`                     | 10m 请求速率低于一小时前取值的 20%                                          | 10m  | critical |
+| `markpost-delivery-backlog`                       | `markpost.delivery.pending` 超过 100                                        | 10m  | warning  |
+| `markpost-delivery-backlog-growth`                | 15m 内积压增长 50                                                           | 0m   | warning  |
+| `markpost-delivery-failures`                      | `markpost.delivery.failed_total` 速率大于零，每个 `error_category` 一条告警 | 15m  | warning  |
+| `markpost-cdn-purge-failures`                     | `markpost.cdn.purge_failure_total` 速率大于零（staging、production）        | 15m  | warning  |
+| `markpost-telemetry-gap-{dev,staging,production}` | 10m 内没有 `go.goroutine.count` 样本                                        | 0m   | critical |
+| `markpost-error-log-rate`                         | 每个服务 5m 内 ERROR 记录数超过 10                                          | 5m   | warning  |
 
-规则覆盖 dev、staging 与 production。每条应用规则都钉住 `service.name`——把 markpost 与其他租户分开的标签；只有 telemetry-gap 规则按环境切片，每个环境一条，因为环境的静默是唯一只有该环境自己能报告的故障（自[指标接线改造](../architecture/2026-10-11-metrics-wiring-runtime-source.zh.md)起 dev 已发送遥测）。runbook 的单行失败清单交付为两条规则，投递失败与 CDN 清除失败因此以独立阈值告警；telemetry-gap 规则携带 `env` 标签，因为 Alertmanager 格式的标签名装不下带点的 `deployment.environment.name`。`noDataState` 在每条规则上都是 OK：序列缺席意味着「没有流量」——或者管线本身断了，而后者正是 telemetry-gap 规则在其余规则保持安静时开火的情形；可用性本身归 kuma 管。ERROR 日志速率规则以暂停状态交付：日志数据源发出的是整数帧，Grafana 13.2.1 的告警表达式拒收，插件发出数值帧之前，HTTP 看板的 ERROR 趋势面板负责让速率保持可见。
+规则对 dev、staging 与 production 一视同仁：相同的规则、相同的级别，没有哪个环境是另一个的彩排。每条查询都钉住 `service.name`——把 markpost 与其他租户分开的标签——只有 telemetry-gap 规则按环境切片，每个环境各一条，因为环境的静默是唯一只有该环境自己能报告的故障。一条规则只在某个环境没有对应信号时才离开该环境：CDN 清除失败规则选取 staging 与 production，因为 dev 没有 Cloudflare。runbook 的单行失败清单交付为两条规则，投递失败与 CDN 清除失败因此以独立阈值告警；telemetry-gap 规则携带 `env` 标签，因为 Alertmanager 格式的标签名装不下带点的 `deployment.environment.name`。`noDataState` 在每条规则上都是 OK：序列缺席意味着「没有流量」——或者管线本身断了，而后者正是 telemetry-gap 规则在其余规则保持安静时开火的情形；可用性本身归 kuma 管。telemetry-gap 规则键在服务端发出的运行时 gauge 上（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）；ERROR 日志速率规则以 `stats` 查询读取日志库并参与求值（见[日志查询的决定](../bug-fix/2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.zh.md)）。
 
 ### 规范文件形态
 
-一条规则写明一个数据源查询（`refId` A）和一个 threshold 节点（`refId` B），并写 `condition: B`。Grafana 会补全它要补全的字段——`orgId`、`intervalMs`、`maxDataPoints`、模型内部的诸项——但有两处约束不是默认值。每个查询都是即时查询：无论 `relativeTimeRange` 写了什么，Grafana 都在一个时间点上评估它，但每个范围的 `from` 不大于 `to` 时它拒绝整个文件（`pkg/services/ngalert/models/alert_query.go:69-72`），因此每个 `from` 只镜像该查询自己的回看窗口，不多不少。summary 做不了算术：Go 模板没有运算符，Grafana 会在每次评估时记录「Error in expanding template」而注解出来是空的——百分比因此放到查询里算，阈值也写成百分比。
+一条规则写明一个数据源查询（`refId` A）和一个 threshold 节点（`refId` B），并写 `condition: B`——ERROR 日志速率规则在两者之间有一个 reduce 节点（`A`、`B`、`C`；`condition: C`），因为 stats 帧是一个序列，而 threshold 读的是一个值。Grafana 会补全它要补全的字段——`orgId`、`intervalMs`、`maxDataPoints`、模型内部的诸项——但有两处约束不是默认值。每个查询都是即时查询：无论 `relativeTimeRange` 写了什么，Grafana 都在一个时间点上评估它，但每个范围的 `from` 不大于 `to` 时它拒绝整个文件（`pkg/services/ngalert/models/alert_query.go:69-72`），因此每个 `from` 只镜像该查询自己的回看窗口，不多不少。summary 做不了算术：Go 模板没有运算符，Grafana 会在每次评估时记录「Error in expanding template」而注解出来是空的——百分比因此放到查询里算，阈值也写成百分比。
 
-两个状态要写明，因为它们的默认值不同：`noDataState` 在每条规则上都是 OK，默认值会在流量一停时就告警；`execErrState` 是 Alerting——默认值本身——写明是为了免得读者去查。每条规则写明自己的看板（`dashboardUid` 与 `panelId`，外加一条 `runbook` 注解）。telemetry-gap 规则键在 `process.runtime.go.goroutines` 上——OpenTelemetry Go SDK 的稳定名称；没有任何东西发送 `go.goroutine.count`，而对一个没人发送的名称做 `absent_over_time` 永远不会停止触发。数据源 uid 是平台的三个：`victoria-metrics`、`victoria-logs`（插件 `victoriametrics-logs-datasource`）与 `jaeger`。
+两个状态要写明，因为它们的默认值不同：`noDataState` 在每条规则上都是 OK，默认值会在流量一停时就告警；`execErrState` 是 Alerting——默认值本身——写明是为了免得读者去查。每条规则写明自己的看板（`dashboardUid` 与 `panelId`，外加一条 `runbook` 注解）。telemetry-gap 规则键在 `go.goroutine.count` 上——服务端发出的运行时 gauge：对一个没人发送的名称做 `absent_over_time` 永远不会停止触发。打到日志数据源的查询点名其插件认识的类型之一——`instant`、`stats`、`statsRange`、`hits`——因为换成别的任何值，回来的是日志行。数据源 uid 是平台的三个：`victoria-metrics`、`victoria-logs`（插件 `victoriametrics-logs-datasource`）与 `jaeger`。
 
-规则经 `deleteRules` 离开实例：provisioning 按 uid 增改、永不删除，因此一条从文件里拿掉的规则会一直运行，直到它的 uid 被列在那里。今天没有规则列在其中。
+规则经 `deleteRules` 离开实例：provisioning 按 uid 增改、永不删除，因此一条从文件里拿掉的规则会一直运行，直到它的 uid 被列在那里。目前没有规则被列出：文件与实例持有同样的十二条。
 
 ### 看板
 
-四个看板——overview、HTTP、runtime、delivery——保留它们已有的 uid，均在 `markpost-*` 命名空间内；每个查询读平台的数据源 uid，并按 `env` 变量过滤。provider 设 `folder: markpost` 与 `updateIntervalSeconds: 30`：取值不大于 10 时 Grafana 改为监视文件系统而非轮询，而监视事件不保证能穿过 Docker bind mount。`allowUiUpdates` 为 false——文件是事实来源；不设 `folderUid`：文件夹的 uid 由重建后的实例分配。
+四个看板——overview、HTTP、runtime、delivery——保留它们已有的 uid，均在 `markpost-*` 命名空间内；每个查询读平台的数据源 uid、钉住 `service.name`，并按 `env` 变量过滤。这个钉住是承重的：存储是共享的，而 `progress` 带着它自己的 `deployment.environment.name` 取值，只按这个标签选择的选择器因此把 progress 的请求速率画成了 markpost 的——请求速率面板上 `production` 名下唯一的序列就是 progress 的。静态检查把每个看板查询都约束在这个钉住上，`env` 变量自己的那条也不例外。provider 设 `folder: markpost` 与 `updateIntervalSeconds: 30`：取值不大于 10 时 Grafana 改为监视文件系统而非轮询，而监视事件不保证能穿过 Docker bind mount。`allowUiUpdates` 为 false——文件是事实来源；不设 `folderUid`：文件夹的 uid 由重建后的实例分配。
 
 ### 推送与证明
 
@@ -59,11 +59,11 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 
 ### 结构检查
 
-[`scripts/check_grafana_files.py`](../../../../scripts/check_grafana_files.py) 以两种模式运行。静态检查——默认，需要 PyYAML、不需要 Grafana——把目录树约束在：只含本项目的文件；只含 Grafana 13.2.1 的 schema 真正读取的键，因为 provisioning 解码器对未知键一声不吭地丢弃；provider 的约束（folder 与 name、不设 `folderUid`、轮询高于监视阈值、拒绝 UI 编辑、容器侧路径）；看板（uid 命名空间与长度、非空标题、`id: null`、每个数据源 uid 对照平台的三个解析）；规则（无投递键、uid 命名空间、Grafana 插值处无不转义的 `$`、无保留的 `grafana_` 标签前缀、summary 模板无算术、每个数据源查询 `from` 大于 `to`、`condition` 指向规则携带的查询、看板与面板引用解析进目录树、`deleteRules` 不出命名空间）。[`check_grafana_files_test.py`](../../../../scripts/check_grafana_files_test.py) 为每种缺陷搭一棵小树，要求检查恰好点名该缺陷，并检查仓库自己的树；prek 在检查器与目录树上运行它，CI 亦然。`--smoke --image` 是 playbook 在 hs1 上运行的证明。
+[`scripts/check_grafana_files.py`](../../../../scripts/check_grafana_files.py) 以两种模式运行。静态检查——默认，需要 PyYAML、不需要 Grafana——把目录树约束在：只含本项目的文件；只含 Grafana 13.2.1 的 schema 真正读取的键，因为 provisioning 解码器对未知键一声不吭地丢弃；provider 的约束（folder 与 name、不设 `folderUid`、轮询高于监视阈值、拒绝 UI 编辑、容器侧路径）；看板（uid 命名空间与长度、非空标题、`id: null`、每个数据源 uid 对照平台的三个解析）；查询本身，规则与看板一视同仁——每条查询点名的指标拿到服务端清单里对照、钉住 `service.name`、日志查询取其插件认识的类型；规则（无投递键、uid 命名空间、Grafana 插值处无不转义的 `$`、无保留的 `grafana_` 标签前缀、summary 模板无算术、每个数据源查询 `from` 大于 `to`、`condition` 指向规则携带的查询、看板与面板引用解析进目录树、`deleteRules` 不出命名空间）。[`check_grafana_files_test.py`](../../../../scripts/check_grafana_files_test.py) 为每种缺陷搭一棵小树，要求检查恰好点名该缺陷，并检查仓库自己的树；prek 在检查器与目录树上运行它，CI 亦然。`--smoke --image` 是 playbook 在 hs1 上运行的证明。
 
 ## 验证
 
-单元套件对其种下的每种缺陷逐个失败且点名精确，在提交的目录树上通过；prek 在检查器或目录树变更时运行它，CI 对两者运行。冒烟在目录树上启动的 Grafana 13.2.1 恰好把四个看板与十二条规则加载进 `markpost` 文件夹、不创建其他文件夹；树有缺陷时它点名失败，一次性容器无论如何都被移除。`grafana-tenant.yml` 通过 `ansible-playbook --syntax-check`；`--check` 不写任何东西并跳过冒烟；看不到平台的 Grafana 容器时它在推送任何东西之前失败；一次运行不索要 vault 密码、不持有凭据；推送之后的第二次运行不拷贝任何东西。runbook 及其中文对侧描述仅规则的投递边界、上述清单表与暂停的日志规则。
+单元套件对其种下的每种缺陷逐个失败且点名精确，在提交的目录树上通过；prek 在检查器或目录树变更时运行它，CI 对两者运行。冒烟在目录树上启动的平台镜像 Grafana 13.4.0 恰好把四个看板与十二条规则加载进 `markpost` 文件夹、不创建其他文件夹；树有缺陷时它点名失败，一次性容器无论如何都被移除。`grafana-tenant.yml` 通过 `ansible-playbook --syntax-check`；`--check` 不写任何东西并跳过冒烟；看不到平台的 Grafana 容器时它在推送任何东西之前失败；一次运行不索要 vault 密码、不持有凭据；推送之后的第二次运行不拷贝任何东西。runbook 及其中文对侧描述仅规则的投递边界、上述清单表与环境覆盖范围。
 
 ## 考虑过的替代方案
 
@@ -81,7 +81,7 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 
 **生成看板。** Grafana 的 as-code 工具携带同样的面板模型，或者增加一个构建步骤：Terraform provider 与 Foundation SDK 保留该模型，collection 只服务 Grafana Cloud，Operator 仅限 Kubernetes 且不管理告警，Grafonnet 官方声明不支持，看板 v2 schema 把每个面板包进层层 `kind` 与 `spec` 包装。
 
-**在 vmalert 里录制 ERROR 日志速率。** `type: vlogs` 的录制规则把 ERROR 计数变成普通规则可读的指标；它属于平台，而暂停的规则把这个问题推迟到日志插件发出数值帧为止。
+**在 vmalert 里录制 ERROR 日志速率。** `type: vlogs` 的录制规则把 ERROR 计数变成普通规则可读的指标；它属于平台，而规则并不需要它：规则以 `stats` 查询读取日志库（见[日志查询的决定](../bug-fix/2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.zh.md)）。
 
 **规则里不放看板链接。** 链接的代价是每条规则一对字段加一条注解；没有它，每条通知都要先搜一遍该打开哪个看板。
 
@@ -96,7 +96,7 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 - **启动时的共享波及范围。** 任何租户的无效文件仍会在下次启动时夺走所有租户的告警，冒烟约束不了别的租户交付什么；它只约束本项目的文件。
 - **生效不由我们强求。** 告警规则在平台下次应用其 provisioning 时才生效，在那之前实例继续评估它已持有的规则。平台的日志是唯一信号；本仓库既缩短不了这段滞后，也看不见它。
 - **证明需要平台在线。** 冒烟针对平台容器所用的镜像运行，hs1 上的 Grafana 停机或重建中会阻塞推送——这是有意的，因为拿任何别的镜像证明文件什么也证明不了。
-- **文件与后端一起落地。** telemetry-gap 规则与 runtime 看板键在 `process.runtime.go.goroutines` 上；尚未发出该名称的后端会让看板空白、gap 规则持续开火。
+- **文件与后端一起落地。** telemetry-gap 规则与 runtime 看板键在 `go.goroutine.count` 上，静态检查把每条查询点名的指标拿到服务端生成的清单里对照——查询点不到服务端没有发出的指标（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）。
 - **带点的指标名假设平台的 collector 把 OTLP 原生转发给 VictoriaMetrics**——经过一层 Prometheus 翻译就会改名，所有查询随之沉寂。
 - **阈值。** 每个阈值都是起点，存储里也没有早于平台迁到 hs1 的历史。
 - **平台侧缺口。** 根策略的默认接收端是 `markpost-alerts`，实例第三个租户的全部告警因此落进 markpost 的通道；实例未设置根 URL，通知里的链接指向 localhost；mailrise 把所有收件人路由到同一个飞书机器人；实例每次启动都从 grafana.com 更新未固定版本的前置插件。以上都属于拥有投递的 devops 仓库。

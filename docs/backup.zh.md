@@ -23,9 +23,9 @@ markpost 灾难恢复备份的运维指南：pgBackRest WAL 归档到 Backblaze 
 python3 scripts/vault.py set production b2_repo_key_id b2_repo_app_key
 ```
 
-再有两个变量时，每夜任务会报到 Healthchecks：环境 vault 里的 `healthchecks_ping_key` —— 存放这些检查的 Healthchecks 项目的 ping key —— 以及该环境 `group_vars/<env>/vars.yml` 里的 `healthchecks_ping_url` —— 本机可达的 ping 端点，以 `/ping/` 结尾。没有这把键，任务照跑但不上报，结果只能从 `docker compose logs postgres` 的输出里看。
+再有两个变量时，每夜任务会报到 Healthchecks：环境 vault 里的 `healthchecks_ping_key` —— 存放这些检查的 Healthchecks 项目的 ping key —— 以及 `group_vars/all.yml` 里的 `healthchecks_ping_url` —— 每个环境都按域名可达的 ping 端点 `https://hc.lan.bytehome.fun/ping/`。没有这把键，任务照跑但不上报，结果只能从 `docker compose logs postgres` 的输出里看。
 
-在该项目里以 slug `markpost-<env>-backup` 与 `markpost-<env>-backup-check` 建两个检查。每次运行用 `/start` 打开自己的检查，再以成功 ping 收尾，或以带任务输出的 `/fail` 收尾；送不出去的 ping 只记日志、绝不让任务失败，所以检查超时未到本身就是告警。建议的检查设置：
+`markpost` 项目按 slug 存放着 staging 与 production 的这两个检查，经管理 API 创建（`POST /api/v3/checks/`，带项目的读写 key 与 `unique: ["slug"]`，同一请求重跑即原地更新）；保留清扫的检查归 runbook（[docs/monitoring.zh.md](monitoring.zh.md#scheduled-jobs)）。每次运行用 `/start` 打开自己的检查，再以成功 ping 收尾，或以带任务输出的 `/fail` 收尾；送不出去的 ping 只记日志、绝不让任务失败，所以检查超时未到本身就是告警。检查设置：
 
 | Slug                          | 计划（cron，UTC） | Grace  |
 | ----------------------------- | ----------------- | ------ |

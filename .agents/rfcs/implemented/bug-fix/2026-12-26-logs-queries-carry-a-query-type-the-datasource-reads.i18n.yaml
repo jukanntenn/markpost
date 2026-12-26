@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/implemented/bug-fix/2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.md
+2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.md: a42e65de6496a45ba396f9c6e941be2e38ac79e5
+2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.zh.md: 92a74a9301b7059034f66cf9f91511af16164e62

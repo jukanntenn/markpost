@@ -14,7 +14,9 @@
 # the tree is shared — one file Grafana cannot parse stops it at startup, for
 # every project on it. So, first:
 #   1. scripts/check_grafana_files.py, statically, where this repo is checked
-#      out — the layout, the keys Grafana reads, the namespace.
+#      out — the layout, the keys Grafana reads, the namespace, and every
+#      metric a query names held against docs/metrics.md, the backend's
+#      inventory (a query on a metric nothing emits selects no series).
 #   2. The same script as a smoke on hs1: a throwaway Grafana (the image the
 #      platform runs, a random loopback port, a throwaway login) starts on a
 #      copy of the tree and must load exactly what the repo declares. It is
@@ -43,6 +45,8 @@
   vars:
     grafana_tree: "{{ playbook_dir }}/files/grafana/provisioning"
     grafana_checker: "{{ playbook_dir }}/../../scripts/check_grafana_files.py"
+    # The backend's metric inventory the checker holds every query against.
+    grafana_inventory: "{{ playbook_dir }}/../../docs/metrics.md"
     # Relative to grafana_tree and to the platform's provisioning tree alike.
     # Dashboards before the provider that names their directory, so Grafana
     # is never pointed at a directory still being filled.
@@ -96,7 +100,7 @@
             prefix: markpost-grafana-smoke-
           register: grafana_scratch
 
-        - name: Copy the files and the checker into it
+        - name: Copy the files, the checker and the inventory into it
           ansible.builtin.copy:
             src: "{{ item.src }}"
             dest: "{{ grafana_scratch.path }}/{{ item.dest }}"
@@ -106,6 +110,10 @@
               dest: provisioning/
             - src: "{{ grafana_checker }}"
               dest: check_grafana_files.py
+            # The checker reads the inventory beside itself when the repo's
+            # docs/metrics.md is not where it runs.
+            - src: "{{ grafana_inventory }}"
+              dest: metrics.md
 
         - name: Start a throwaway Grafana on the files and compare what it loaded
           ansible.builtin.command: >-

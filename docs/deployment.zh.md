@@ -88,7 +88,7 @@ docker compose -f docker/docker-compose.local.yml down -v
 
 ## 2. Dev（fn @ 192.168.5.200）
 
-远程快速迭代环境。自托管，无 Cloudflare，无 HTTPS。既有数据（489 帖、1 用户、1 渠道）保存在具名 `pgdata` 卷中。
+远程快速迭代环境。自托管，无 Cloudflare。容器在发布端口上提供明文 HTTP（`tls_profile: http`）；TLS 终止于局域网反向代理（nginx-proxy-manager），它提供 `https://markpost-dev.lan.bytehome.fun` —— 即 `public_url` 指向的地址 —— 发布端口在内网继续可用。既有数据（489 帖、1 用户、1 渠道）保存在具名 `pgdata` 卷中。
 
 <a id="deploy-update"></a>
 
@@ -293,8 +293,8 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 | `image`            | `192.168.5.200:5001/markpost:main`               | `jukanntenn/markpost:<pinned>`      | `jukanntenn/markpost:<pinned>`    |
 | `expected_version` | 部署检出区的 `git describe --tags --always` 输出 | `<pinned git tag>`                  | `<pinned git tag>`                |
 | `host_port`        | `8089`                                           | `8089`                              | `8080`                            |
-| `tls_profile`      | `http`                                           | `http`（局域网反向代理终结 TLS）    | `http`（宿主 Caddy 网关终结 TLS） |
-| `public_url`       | `http://192.168.5.200:8089`                      | `https://markpost.lan.bytehome.fun` | `https://markpost.cc`             |
+| `tls_profile`      | `http`（局域网反向代理终结 TLS）                 | `http`（局域网反向代理终结 TLS）    | `http`（宿主 Caddy 网关终结 TLS） |
+| `public_url`       | `https://markpost-dev.lan.bytehome.fun`          | `https://markpost.lan.bytehome.fun` | `https://markpost.cc`             |
 | `debug`            | `true`                                           | `false`                             | `false`                           |
 | `cloudflare_cidrs` | _（未设）_                                       | _（未设）_                          | CF CIDR 列表                      |
 
@@ -306,7 +306,7 @@ staging 与 production 钉住同一版本（各自 group_vars 的 `markpost_vers
 
 playbook 的最终任务从控制机运行 `scripts/check_deploy.py`：
 
-1. 轮询 `{public_url}/api/v1/health` 直到 `{"status": "ok"}`（5 秒间隔，120 秒超时） —— 走真实访客的路径（dev 走局域网、staging 走局域网反向代理、production 走 Cloudflare 边缘），因此端口/Caddy/边缘路径损坏会让部署失败，即便容器本身健康。因此控制机必须能解析并访问该环境的 `public_url`；staging 的仅在局域网内可达。
+1. 轮询 `{public_url}/api/v1/health` 直到 `{"status": "ok"}`（5 秒间隔，120 秒超时） —— 走真实访客的路径（dev 与 staging 走局域网反向代理、production 走 Cloudflare 边缘），因此端口/Caddy/边缘路径损坏会让部署失败，即便容器本身健康。因此控制机必须能解析并访问该环境的 `public_url`；staging 的仅在局域网内可达。
 2. 将 `{public_url}/api/v1/version` 与期望版本比对：dev 用部署检出区的 `git describe --tags --always` 输出（`main` 标签部署），staging/production 用钉住的 git 标签。这抓住"容器起来了但还在跑上一个镜像"。
 
 失败时在宿主机查 `docker compose logs markpost`。没有自动回滚 —— 应用起来时迁移通常已运行，恢复路径是向前修复并重新部署。

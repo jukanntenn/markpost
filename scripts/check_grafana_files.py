@@ -10,8 +10,12 @@ anything:
 
   static (default)   the files alone: the layout, the keys Grafana 13.2.1
                      reads, this project's namespace (the markpost folder,
-                     markpost-* uids) and the datasource uids the platform
-                     pins. Needs PyYAML and no Grafana;
+                     markpost-* uids), the datasource uids the platform
+                     pins, and the queries themselves — each metric held
+                     against the backend's inventory, docs/metrics.md,
+                     service.name pinned in every one of them, and every
+                     logs query of a type its plugin reads. Needs PyYAML
+                     and no Grafana;
                      scripts/check_grafana_files_test.py runs it in CI.
   --smoke --image    a throwaway Grafana, started on the tree from the image
                      the platform runs: Grafana boots on it and loaded exactly
@@ -64,6 +68,19 @@ DATASOURCE_TYPES = {
     "jaeger": "jaeger",
 }
 EXPRESSION_UID = "__expr__"
+
+# Every instrument the backend emits, generated from its code by
+# backend/tools/metricsdoc. A query that names a metric outside it selects no
+# series — and absent_over_time on such a name never stops firing. The playbook
+# copies the inventory beside this script for the smoke on hs1.
+INVENTORY = REPO_ROOT / "docs/metrics.md"
+INVENTORY_ROW = re.compile(r"^\|\s*`([a-z0-9_.]+)`", re.M)
+# A dotted lowercase name that a query follows with a selector or a call, and
+# the metric label_values takes as its first argument.
+METRIC_IN_QUERY = re.compile(r"(?<![\w.])([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)(?=\s*[({])")
+LABEL_VALUES_METRIC = re.compile(r"\blabel_values\(\s*([a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+)")
+# The series a histogram exposes in the store, beyond its own name.
+HISTOGRAM_SERIES = re.compile(r"_(?:bucket|count|sum)$")
 
 # Keys of Grafana 13.2.1's schemas (pkg/services/provisioning, with the
 # alerting types of the grafana/alerting module it vendors). The decoder
@@ -451,6 +468,101 @@ def rule_findings(
             findings.append(f"{at}: panelId {panel_id} is not a panel of the dashboard {dashboard_uid!r}")
 
 
+def inventory_path() -> Path | None:
+    """Where the backend's inventory is: the repo's, or the copy beside this script."""
+    beside = Path(__file__).resolve().parent / INVENTORY.name
+    return INVENTORY if INVENTORY.is_file() else beside if beside.is_file() else None
+
+
+def emitted_metrics() -> frozenset[str] | None:
+    """The instrument names the inventory lists; None when it is nowhere to read."""
+    path = inventory_path()
+    if path is None:
+        return None
+    return frozenset(INVENTORY_ROW.findall(path.read_text(encoding="utf-8")))
+
+
+# Where a dashboard or a rules file keeps a query: a target's expr, and a
+# template variable's definition and query (the latter itself a mapping).
+EXPRESSION_KEYS = frozenset({"expr", "definition", "query"})
+
+
+def expressions(node: object):
+    """Every query expression in a dashboard or a rules file, at any depth."""
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key in EXPRESSION_KEYS:
+                if isinstance(value, str):
+                    yield value
+                    continue
+                if isinstance(value, dict) and isinstance(value.get("query"), str):
+                    yield value["query"]
+                    value = {name: inner for name, inner in value.items() if name != "query"}
+            yield from expressions(value)
+    elif isinstance(node, list):
+        for value in node:
+            yield from expressions(value)
+
+
+def unemitted_findings(node: object, at: str, emitted: frozenset[str]) -> list[str]:
+    """A finding per metric the queries in `node` name and the backend does not emit."""
+    return [
+        f"{at}: a query names {name!r}, which the backend does not emit — it selects no series "
+        f"(docs/{INVENTORY.name})"
+        for expr in expressions(node)
+        for name in sorted(set(METRIC_IN_QUERY.findall(expr) + LABEL_VALUES_METRIC.findall(expr)))
+        if HISTOGRAM_SERIES.sub("", name) not in emitted
+    ]
+
+
+def unpinned_findings(node: object, at: str) -> list[str]:
+    """A finding per query that does not pin service.name.
+
+    The store is shared: another project's series carry the same
+    deployment.environment.name values, so a query that selects by environment
+    alone reads that project's data as this one's.
+    """
+    return [
+        f"{at}: a query does not pin service.name — the store holds other projects' series "
+        "under the same deployment.environment.name values"
+        for expr in expressions(node)
+        if "service.name" not in expr
+    ]
+
+
+# The query types the logs datasource plugin reads (pkg/plugin/query.go of the
+# plugin, 0.32.0 on the platform). A stats pipe under any other value is
+# answered as a logs query — string frames, which every expression over them
+# rejects — and nothing says so until the rule fails to evaluate.
+LOGS = "victoria-logs"
+LOGS_QUERY_TYPES = frozenset({"instant", "stats", "statsRange", "hits"})
+
+
+def logs_queries(node: object):
+    """Every query against the logs datasource in a dashboard or a rules file, at any depth."""
+    if isinstance(node, dict):
+        datasource = node.get("datasource")
+        if isinstance(node.get("expr"), str) and (
+            node.get("datasourceUid") == LOGS or (isinstance(datasource, dict) and datasource.get("uid") == LOGS)
+        ):
+            yield node
+        yield from (query for value in node.values() for query in logs_queries(value))
+    elif isinstance(node, list):
+        for value in node:
+            yield from logs_queries(value)
+
+
+def logs_query_type_findings(node: object, at: str) -> list[str]:
+    """A finding per logs query whose queryType the plugin does not read."""
+    return [
+        f"{at}: a logs query has queryType {query.get('queryType')!r}; the plugin reads only "
+        f"{sorted(LOGS_QUERY_TYPES)} — under any other value a stats pipe is answered as a logs "
+        "query, and the expressions reject its frames"
+        for query in logs_queries(node)
+        if query.get("queryType") not in LOGS_QUERY_TYPES
+    ]
+
+
 def check_tree(tree: Path) -> tuple[list[str], Expected]:
     """The static check. Returns what Grafana must hold too, findings or not."""
     expected = Expected()
@@ -460,13 +572,28 @@ def check_tree(tree: Path) -> tuple[list[str], Expected]:
         if not belongs_here(rel)
     ]
     findings += provider_findings(load_yaml(tree / PROVIDER, PROVIDER, findings))
+    emitted = emitted_metrics()
+    if emitted is None:
+        findings.append(
+            f"docs/{INVENTORY.name}: the backend's metric inventory is nowhere to read, "
+            "so no query could be checked against it"
+        )
     dashboards: dict[str, object] = {}
     for path in sorted((tree / "dashboards" / TENANT).glob("*.json")):
         more, dashboard = dashboard_findings(path, expected)
         findings += more
         if isinstance(dashboard, dict) and isinstance(dashboard.get("uid"), str):
             dashboards[dashboard["uid"]] = dashboard
-    findings += rules_findings(load_yaml(tree / RULES, RULES, findings), expected, dashboards)
+        if emitted is not None:
+            findings += unemitted_findings(dashboard, f"dashboards/{TENANT}/{path.name}", emitted)
+        findings += unpinned_findings(dashboard, f"dashboards/{TENANT}/{path.name}")
+        findings += logs_query_type_findings(dashboard, f"dashboards/{TENANT}/{path.name}")
+    config = load_yaml(tree / RULES, RULES, findings)
+    findings += rules_findings(config, expected, dashboards)
+    if emitted is not None:
+        findings += unemitted_findings(config, RULES, emitted)
+    findings += unpinned_findings(config, RULES)
+    findings += logs_query_type_findings(config, RULES)
     if not findings and (not expected.dashboards or not any(expected.rules.values())):
         findings.append("the tree holds no dashboard or rule Grafana could load")
     return findings, expected

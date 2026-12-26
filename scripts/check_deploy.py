@@ -5,8 +5,8 @@ Three phases:
   1. Poll GET {base}/api/v1/health until it answers {"status": "ok"}
      (interval/timeout configurable). Container-level healthchecks only prove
      the process is up; this exercises the published port through Caddy — and
-     for staging/production, through the tunnel / Cloudflare edge the real
-     visitors use.
+     through the LAN reverse proxy for dev and staging, the Cloudflare edge
+     for production: the path the real visitors take.
   2. GET {base}/ must answer 200 with the landing page's build-time title.
      The API being healthy says nothing about the static export: a broken
      export or Caddy rewrite would still pass phase 1. The prerendered body is
@@ -109,7 +109,7 @@ def check_version(base_url: str, expected: str, timeout: float) -> bool:
 def main() -> int:
     parser = argparse.ArgumentParser(description="Verify a markpost deployment")
     parser.add_argument("--base-url", required=True,
-                        help="Public base URL, e.g. https://markpost.cc or http://192.168.5.200:8089")
+                        help="Public base URL, e.g. https://markpost.cc or https://markpost-dev.lan.bytehome.fun")
     parser.add_argument("--version", default=None,
                         help="Expected build version (VERSION build-arg); omit to skip the version check")
     parser.add_argument("--interval", type=float, default=5.0,

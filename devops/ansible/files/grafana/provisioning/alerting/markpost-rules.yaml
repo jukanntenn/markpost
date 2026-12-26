@@ -1,11 +1,10 @@
 # markpost alert rules — markpost's rules on the Grafana platform (pushed by
 # devops/ansible/grafana-tenant.yml; the contract these files follow is in the
 # 2026-12-06 grafana-tenant-contract RFC). Twelve rules reconcile against the
-# inventory table in docs/monitoring.md: its six rows expand to eleven
-# evaluating rules (5xx ratio at two thresholds, p95 latency, request-rate
-# collapse, delivery backlog level + growth, delivery failures, CDN purge
-# failures, telemetry gap per environment x3 — dev ships telemetry since #135's
-# wiring) plus the paused ERROR-log-rate rule below the table.
+# inventory table in docs/monitoring.md: 5xx ratio at two thresholds, p95
+# latency, request-rate collapse, delivery backlog level + growth, delivery
+# failures, CDN purge failures, ERROR log rate, and the telemetry gap of each
+# environment — dev, staging and production.
 #
 # Rules only. Where an alert goes is the platform's — one contact point and
 # one notification policy for every project — so this file carries no contact
@@ -29,13 +28,20 @@
 # comes out empty. A percentage is therefore computed in the query, and its
 # threshold is a percentage too (the 5xx share and the rate collapse).
 #
-# The runtime metric a telemetry-gap rule keys on goes by the OpenTelemetry
-# Go SDK's stable name, process.runtime.go.goroutines. The go.goroutine.count
-# the SDK used to emit is gone, and absent_over_time on a name nothing sends
-# never stops firing.
+# The runtime metric a telemetry-gap rule keys on is go.goroutine.count, from
+# the contrib runtime instrumentation the backend starts — the only Go runtime
+# instruments it emits (docs/metrics.md). absent_over_time on a name nothing
+# sends never stops firing, so every metric a query names is held against that
+# inventory before the file is pushed (scripts/check_grafana_files.py).
 #
-# Query scoping: rules pin service.name instead of a dashboard variable, and
-# slice nothing by env except the per-env telemetry-gap rules. noDataState is
+# dev, staging and production carry the same rules at the same severity; no
+# environment is treated differently. A signal an environment does not produce
+# is scoped out of that environment alone and of nothing else — the CDN purge
+# failures rule leaves dev out because dev has no Cloudflare, and that is all.
+#
+# Query scoping: every query pins service.name — the store is shared with
+# other projects that carry the same deployment.environment.name values — and
+# slices nothing by env except the per-env telemetry-gap rules. noDataState is
 # OK on every rule by design: absence of series means "no traffic" or "pipeline
 # down", and the pipeline-down case is exactly what the absent_over_time
 # telemetry-gap rules detect — they fire ON absence while everything else stays
@@ -490,7 +496,8 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: sum(rate(markpost.cdn.purge_failure_total{service.name=~"markpost(-dev|-staging)?"}[15m]))
+              # dev has no Cloudflare, so it is out of this one selector.
+              expr: sum(rate(markpost.cdn.purge_failure_total{service.name=~"markpost(-staging)?"}[15m]))
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -554,7 +561,7 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-dev", deployment.environment.name="dev"}[10m])
+              expr: absent_over_time(go.goroutine.count{service.name="markpost-dev", deployment.environment.name="dev"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -615,7 +622,7 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
+              expr: absent_over_time(go.goroutine.count{service.name="markpost-staging", deployment.environment.name="staging"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -676,7 +683,7 @@ groups:
                 type: prometheus
                 uid: victoria-metrics
               editorMode: code
-              expr: absent_over_time(process.runtime.go.goroutines{service.name="markpost", deployment.environment.name="production"}[10m])
+              expr: absent_over_time(go.goroutine.count{service.name="markpost", deployment.environment.name="production"}[10m])
               instant: true
               intervalMs: 1000
               legendFormat: __auto
@@ -728,13 +735,16 @@ groups:
     folder: markpost
     interval: 60s
     rules:
-      # PAUSED: the logs datasource emits integer frames that Grafana 13.2.1's
-      # alert expressions reject; re-enable once the plugin ships numeric
-      # frames (documented in docs/monitoring.md; the HTTP dashboard's ERROR
-      # log rate panel keeps the trend visible meanwhile).
+      # The logs datasource reads four query types — instant, stats, statsRange,
+      # hits — and a stats pipe under any other type is answered as a logs
+      # query: string frames the expressions reject ("input data must be a wide
+      # series but got type long"). Only a `stats` frame carries numbers here,
+      # one series per service that logged an ERROR in the window; a service
+      # with none has no series, and noDataState is OK. The reduce node turns
+      # the series into the single value the threshold reads.
       - uid: markpost-error-log-rate
         title: ERROR log rate above 10 per 5m
-        condition: B
+        condition: C
         data:
           - refId: A
             relativeTimeRange:
@@ -745,10 +755,22 @@ groups:
               datasource:
                 type: victoriametrics-logs-datasource
                 uid: victoria-logs
-              expr: severity_text:ERROR | stats by (_time:5m) count()
-              queryType: range
+              expr: service.name:~"markpost(-dev|-staging)?" severity_text:ERROR | stats by (service.name) count() as n
+              queryType: stats
               refId: A
           - refId: B
+            datasourceUid: __expr__
+            model:
+              datasource:
+                type: __expr__
+                uid: __expr__
+              expression: A
+              refId: B
+              reducer: last
+              settings:
+                mode: dropNN
+              type: reduce
+          - refId: C
             datasourceUid: __expr__
             model:
               conditions:
@@ -760,7 +782,7 @@ groups:
                     type: and
                   query:
                     params:
-                      - B
+                      - C
                   reducer:
                     params: []
                     type: last
@@ -768,11 +790,11 @@ groups:
               datasource:
                 type: __expr__
                 uid: __expr__
-              expression: A
+              expression: B
               intervalMs: 1000
               maxDataPoints: 43200
               reducer: last
-              refId: B
+              refId: C
               settings:
                 mode: dropNN
               type: threshold
@@ -782,9 +804,9 @@ groups:
         execErrState: Alerting
         for: 5m
         annotations:
-          summary: '{{printf "%.0f" $values.A.Value}} ERROR records in 5 minutes'
+          summary: '{{printf "%.0f" $values.B.Value}} ERROR records in 5 minutes from {{ $labels.service.name }}'
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
           dashboard: /d/markpost-http/markpost-http
         labels:
           severity: warning
-        isPaused: true
+        isPaused: false

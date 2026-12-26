@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-12-06-grafana-tenant-contract.md
-2026-12-06-grafana-tenant-contract.md: 699baed2a8740674e5f30e69267f2d58469b688c
-2026-12-06-grafana-tenant-contract.zh.md: d41730417fc4b31699800d75bb006fab0bd9716c
+2026-12-06-grafana-tenant-contract.md: 9bdaac674e52b46ee13c51669eb7fe8340c18a0b
+2026-12-06-grafana-tenant-contract.zh.md: c2b67817d2073493dae7c5710272796ebe9c0f2a

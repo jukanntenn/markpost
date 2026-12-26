@@ -76,7 +76,7 @@ The config is read from `docker/config.local.toml` (gitignored, per-developer).
 
 ## 2. Dev (fn @ 192.168.5.200)
 
-Remote fast-iteration environment. Self-hosted, no Cloudflare, no HTTPS. Existing data (489 posts, 1 user, 1 channel) is preserved in the named `pgdata` volume.
+Remote fast-iteration environment. Self-hosted, no Cloudflare. The container serves plain HTTP on the published port (`tls_profile: http`); TLS terminates at the LAN reverse proxy (nginx-proxy-manager) that serves `https://markpost-dev.lan.bytehome.fun` — the address `public_url` names — while the published port keeps answering on the LAN. Existing data (489 posts, 1 user, 1 channel) is preserved in the named `pgdata` volume.
 
 ### Deploy / update
 
@@ -253,8 +253,8 @@ ansible-playbook devops/ansible/deploy.yml -e target=production
 | `image`            | `192.168.5.200:5001/markpost:main`                       | `jukanntenn/markpost:<pinned>`            | `jukanntenn/markpost:<pinned>`             |
 | `expected_version` | `git describe --tags --always` of the deploying checkout | `<pinned git tag>`                        | `<pinned git tag>`                         |
 | `host_port`        | `8089`                                                   | `8089`                                    | `8080`                                     |
-| `tls_profile`      | `http`                                                   | `http` (LAN reverse proxy terminates TLS) | `http` (host Caddy gateway terminates TLS) |
-| `public_url`       | `http://192.168.5.200:8089`                              | `https://markpost.lan.bytehome.fun`       | `https://markpost.cc`                      |
+| `tls_profile`      | `http` (LAN reverse proxy terminates TLS)                | `http` (LAN reverse proxy terminates TLS) | `http` (host Caddy gateway terminates TLS) |
+| `public_url`       | `https://markpost-dev.lan.bytehome.fun`                  | `https://markpost.lan.bytehome.fun`       | `https://markpost.cc`                      |
 | `debug`            | `true`                                                   | `false`                                   | `false`                                    |
 | `cloudflare_cidrs` | _(unset)_                                                | _(unset)_                                 | CF CIDR list                               |
 
@@ -264,7 +264,7 @@ staging and production pin the same version (`markpost_version` in their group_v
 
 The playbook's final task runs `scripts/check_deploy.py` from the controller:
 
-1. Polls `{public_url}/api/v1/health` until `{"status": "ok"}` (5s interval, 120s timeout) — through the path real visitors use (LAN for dev, the LAN reverse proxy for staging, Cloudflare edge for production), so a broken port/Caddy/edge path fails the deploy even though the container itself is healthy. The controller must therefore resolve and reach the environment's `public_url`; staging's is LAN-only.
+1. Polls `{public_url}/api/v1/health` until `{"status": "ok"}` (5s interval, 120s timeout) — through the path real visitors use (the LAN reverse proxy for dev and staging, Cloudflare edge for production), so a broken port/Caddy/edge path fails the deploy even though the container itself is healthy. The controller must therefore resolve and reach the environment's `public_url`; staging's is LAN-only.
 2. Compares `{public_url}/api/v1/version` against the expected version: the deploying checkout's `git describe --tags --always` output for dev (`main`-tag deploys), or the pinned git tag for staging/production. This catches a container that is up but still running the previous image.
 
 On failure, check `docker compose logs markpost` on the host. There is no automatic rollback — migrations have usually already run by the time the app is up, so the recovery path is fix-forward and redeploy.

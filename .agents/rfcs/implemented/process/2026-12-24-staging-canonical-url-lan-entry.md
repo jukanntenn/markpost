@@ -13,15 +13,15 @@ English | [中文](2026-12-24-staging-canonical-url-lan-entry.zh.md)
 Staging's `public_url` is `https://markpost.lan.bytehome.fun` (`devops/ansible/group_vars/staging/vars.yml`). It is the LAN edge: nginx-proxy-manager on the staging host terminates TLS with the `*.lan.bytehome.fun` certificate and forwards to the published `host_port`, which keeps serving plain HTTP (`tls_profile: http`). Per consumer:
 
 - **Card links** are `https://markpost.lan.bytehome.fun/<qid>`, reachable where that name resolves and routes: the LAN and EasyTier.
-- **CORS** allows that one origin, and — gin-contrib/cors's rule — any request whose `Origin` names the host it was sent to; the frontend calls the API same-origin, so both the LAN entry and the tunnel entry keep working in a browser.
+- **CORS** allows that one origin, and — gin-contrib/cors's rule — any request whose `Origin` names the host it was sent to; the frontend calls the API same-origin, so the LAN entry keeps working in a browser, as the tunnel entry did while it existed.
 - **OAuth** stays disabled on staging (no client id is vaulted there), so the redirect URL is not in play.
 - **Deploy verification** keeps polling `{public_url}` from the controller, so a staging deploy needs a controller that resolves and reaches the LAN name.
-- **The tunnel entry** (`https://markpost.bytehome.fun`) is not removed: it serves the same container as an alias, and [the availability monitor](../../../../docs/monitoring.md) keeps watching it; it is not the value of `public_url`.
+- **The tunnel entry** (`https://markpost.bytehome.fun`) served the same container as an alias until the public edge was retired, on 2026-12-25; it is not the value of `public_url`, and nothing watches it. [The availability monitor](../../../../docs/monitoring.md) watches the LAN entry — its homepage and `/api/v1/ready` — and, since 2026-12-26, dev's own LAN entry the same way ([observability wiring by name](2026-12-26-observability-wiring-by-name.md)).
 
 ## Alternatives considered
 
 - **Keep the tunnel entry as `public_url`** (links open from any network). Lost: the alert path is LAN-only end to end (mailrise → LAN edge → staging), each card click left the LAN for a host one hop away, and the instance's canonical name differed from the address its mail arrives on.
-- **Name the published port, as dev does** (`http://<LAN IP>:<host_port>`). Lost: a plain-HTTP link where the environment already has a TLS entry, and a literal IP where the mailrise address uses a name.
+- **Name the published port, as dev then did** (`http://<LAN IP>:<host_port>`). Lost: a plain-HTTP link where the environment already has a TLS entry, and a literal IP where the mailrise address uses a name — reasons that carried dev to its own LAN entry on 2026-12-26.
 
 ## Consequences
 

@@ -207,11 +207,12 @@ class ImageId(unittest.TestCase):
 
 class WriteInventory(unittest.TestCase):
     def written(self, scenario: check.Scenario) -> dict[str, dict]:
-        """vault → values for each environment, and the scenario environment's vars."""
+        """vault → values for each environment, the shared vars, and the scenario environment's vars."""
         with tempfile.TemporaryDirectory() as scratch:
             target = Path(scratch)
             check.write_inventory(target, scenario)
             vaults = {env: check.read_vars(target / "group_vars" / env / "vault.yml") for env in check.ENVIRONMENTS}
+            vaults["all"] = check.read_vars(target / "group_vars" / "all.yml")
             vaults["vars"] = check.read_vars(target / "group_vars" / scenario.env / "vars.yml")
             self.assertTrue((target / "hosts.yml").exists() and (target / "host_vars").is_dir())
             return vaults
@@ -223,7 +224,7 @@ class WriteInventory(unittest.TestCase):
         full = self.written(check.SCENARIOS[6])
         self.assertEqual(self.pair(full["staging"]), set(check.B2_PAIR))
         self.assertEqual(full["staging"].get(check.HEALTHCHECKS_KEY), check.PLACEHOLDER)
-        self.assertEqual(full["vars"].get(check.HEALTHCHECKS_URL), "https://healthchecks.example/ping/")
+        self.assertEqual(full["all"].get(check.HEALTHCHECKS_URL), "https://healthchecks.example/ping/")
         for env in ("dev", "production"):
             # An environment the scenario does not describe is copied as committed.
             self.assertEqual(full[env], check.read_vars(check.ANSIBLE / "group_vars" / env / "vault.yml"))
@@ -232,7 +233,7 @@ class WriteInventory(unittest.TestCase):
         bare = self.written(check.SCENARIOS[2])
         self.assertEqual(self.pair(bare["staging"]), set())
         self.assertNotIn(check.HEALTHCHECKS_KEY, bare["staging"])
-        self.assertNotIn(check.HEALTHCHECKS_URL, bare["vars"])
+        self.assertNotIn(check.HEALTHCHECKS_URL, bare["all"])
 
 
 if __name__ == "__main__":

@@ -26,6 +26,15 @@ pgbackrest_dockerfile: "{{ app_path }}/postgres-archival.Dockerfile"
 # not uninstall the tier.
 archival_enabled: "{{ env in ['staging', 'production'] and b2_repo_key_id is defined }}"
 
+# Healthchecks, the cron-job monitor (docs/monitoring.md, Scheduled jobs). An
+# environment's jobs report once its vault defines healthchecks_ping_key — the
+# key of the Healthchecks project that holds the checks; it forges a success,
+# hence the vault — and this is the ping endpoint the key is appended to. A
+# name, not an address: *.lan.bytehome.fun leads to the LAN reverse proxy from
+# the LAN and from the EasyTier mesh alike, so one value serves dev, staging
+# and production.
+healthchecks_ping_url: "https://hc.lan.bytehome.fun/ping/"
+
 # Internal ports are identical across every environment:
 #   - Go backend listens on 7330 (server.port default, never published).
 #   - Caddy listens on 2053 inside the container and is the only published port.

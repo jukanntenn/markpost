@@ -13,15 +13,15 @@ Status: implemented
 staging 的 `public_url` 是 `https://markpost.lan.bytehome.fun`(`devops/ansible/group_vars/staging/vars.yml`)。它是内网边缘:staging 主机上的 nginx-proxy-manager 用 `*.lan.bytehome.fun` 证书终结 TLS,再转发到发布的 `host_port`,容器继续提供明文 HTTP(`tls_profile: http`)。对各消费者而言:
 
 - **卡片链接**是 `https://markpost.lan.bytehome.fun/<qid>`,在该域名可解析、可路由之处打开:内网与 EasyTier。
-- **CORS** 只放行这一个源,以及——gin-contrib/cors 的规则——`Origin` 与所发往的主机名相同的请求;前端对 API 的调用是同源的,因此内网入口与隧道入口在浏览器里都照常可用。
+- **CORS** 只放行这一个源,以及——gin-contrib/cors 的规则——`Origin` 与所发往的主机名相同的请求;前端对 API 的调用是同源的,因此内网入口在浏览器里照常可用,隧道入口尚存时亦然。
 - **OAuth** 在 staging 保持关闭(那里没有 vault 化的 client id),回调地址不参与。
 - **部署校验**仍从控制机轮询 `{public_url}`,所以部署 staging 的控制机必须能解析并访问该内网域名。
-- **隧道入口**(`https://markpost.bytehome.fun`)不删除:它作为别名服务同一个容器,[可用性监控](../../../../docs/monitoring.zh.md)继续盯着它;它不是 `public_url` 的值。
+- **隧道入口**(`https://markpost.bytehome.fun`)在公网边缘于 2026-12-25 退役之前作为别名服务同一个容器;它不是 `public_url` 的值,也没有监控盯着它。[可用性监控](../../../../docs/monitoring.zh.md)盯着内网入口——首页与 `/api/v1/ready`——并自 2026-12-26 起以同样的方式盯着 dev 自己的内网入口(见[按域名接线的可观测性](2026-12-26-observability-wiring-by-name.zh.md))。
 
 ## Alternatives considered
 
 - **保留隧道入口作为 `public_url`**(链接在任何网络都能打开)。落选:告警链路端到端都在内网(mailrise → 内网边缘 → staging),每次点击卡片都要离开内网去访问一台近在咫尺的主机,而且实例的规范名与邮件抵达的地址不一致。
-- **像 dev 那样直接写发布端口**(`http://<内网 IP>:<host_port>`)。落选:环境已有 TLS 入口却给出明文 HTTP 链接;mailrise 的地址用的是域名,这里却是字面 IP。
+- **像 dev 当时的做法那样直接写发布端口**(`http://<内网 IP>:<host_port>`)。落选:环境已有 TLS 入口却给出明文 HTTP 链接;mailrise 的地址用的是域名,这里却是字面 IP——这两条理由在 2026-12-26 把 dev 也带到了它自己的内网入口。
 
 ## Consequences
 

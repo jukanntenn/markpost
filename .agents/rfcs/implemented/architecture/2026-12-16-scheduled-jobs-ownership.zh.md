@@ -24,14 +24,14 @@ markpost 的周期性工作曾跑在部署宿主机上，位于发布产品的�
 
 ### 配置
 
-| 键 | 默认值 | 含义 |
-| --- | --- | --- |
-| `[retention].schedule` | `15 4 * * *` | 清理的 cron 表达式（UTC）；`off` 关闭。 |
-| `[retention].batch_size` | `1000` | 每条语句删除的行数，与按需命令一致。 |
-| `[retention].healthchecks_url` | 空 | 清理所对应检查的 ping URL；为空则清理照跑但不上报。 |
-| `[heartbeat].url` | `http://127.0.0.1:2053/api/v1/ready` | 每个间隔探测的就绪端点。 |
-| `[heartbeat].interval` | `60s` | 两次心跳之间的时间。 |
-| `[heartbeat].kuma_url` | 空 | 裸的 kuma push 端点；为空即关闭心跳。 |
+| 键                             | 默认值                               | 含义                                                |
+| ------------------------------ | ------------------------------------ | --------------------------------------------------- |
+| `[retention].schedule`         | `15 4 * * *`                         | 清理的 cron 表达式（UTC）；`off` 关闭。             |
+| `[retention].batch_size`       | `1000`                               | 每条语句删除的行数，与按需命令一致。                |
+| `[retention].healthchecks_url` | 空                                   | 清理所对应检查的 ping URL；为空则清理照跑但不上报。 |
+| `[heartbeat].url`              | `http://127.0.0.1:2053/api/v1/ready` | 每个间隔探测的就绪端点。                            |
+| `[heartbeat].interval`         | `60s`                                | 两次心跳之间的时间。                                |
+| `[heartbeat].kuma_url`         | 空                                   | 裸的 kuma push 端点；为空即关闭心跳。               |
 
 之所以要有 `off`，是因为 Viper 的 `AutomaticEnv` 会忽略值为空字符串的环境变量：否则运维者设置 `MARKPOST_RETENTION__SCHEDULE=""` 时得到的仍是默认值。部署在 [`config.toml.j2`](../../../../devops/ansible/templates/config.toml.j2) 里渲染这些键，并经 compose 环境变量（`HEALTHCHECKS_BACKUP_URL`、`HEALTHCHECKS_CHECK_URL`）把两个 ping URL 交给镜像。vault 里有 ping key 却没有 `healthchecks_ping_url` 时，部署拒绝执行：模板会渲染出一个相对 URL，服务进程启动时的配置校验会拒绝它。
 
@@ -44,6 +44,7 @@ markpost 的周期性工作曾跑在部署宿主机上，位于发布产品的�
 在构建出的镜像上——`postgres:17-alpine` 加上已提交的 Dockerfile 与 `backup.py`，由 compose 从一个按 playbook 部署后形态摆放的应用目录构建，配一份每分钟的 crontab 和一个假 Healthchecks 容器——任务以 postgres 用户运行，旁边是 root 所有的 crond，postgres 始终是 PID 1。失败路径（仓库尚未初始化）上两个任务都发送 `/start`，再发送携带 pgBackRest 输出的 `/fail`，并保留各自的退出码；成功路径上发送 `ok (age=50s, pg_wal segments=4)` 与带日志尾部的 `incr backup exit 0`。Healthchecks 不可达时每个 ping 尝试三次后记日志，任务照样成功；相对的 ping URL 同样只记日志（`ValueError: unknown url type`），任务照跑；未配置 ping URL 时任务打印提示并成功。`docker stop` 经入口包装脚本到达 postgres：快速关闭，退出码 0。
 
 在构建出的应用镜像上——本分支的 `docker/Dockerfile`、经共享 socket 卷相连的 `postgres:17-alpine`，以及模板渲染出的 `config.toml`，两个监控 URL 都指向本地记录器——`migrate up` 与 `serve` 在启动两秒后以 200 回答 `/api/v1/ready`，`app-*.jsonl` 里出现 `recurring jobs started` 且带 `heartbeat_kuma=true`。`MARKPOST_HEARTBEAT__INTERVAL=5s` 与 `MARKPOST_RETENTION__SCHEDULE=* * * * *` 覆盖了文件里的值：心跳每五秒推送 `status=up&msg=ready`，postgres 停掉期间（就绪返回 503）推送 `status=down`，恢复后再回到 `up`；清扫发送 `/start` 与 `posts deleted=0 history deleted=0`。推送 URL 的主机解析不了时，每个间隔记一条 `heartbeat push failed`，别无影响。`docker compose stop` 以 `shutting down`、`server stopped` 结束，退出码 0。
+
 ## 考虑过的替代方案
 
 - **backend 命令经 Docker SDK 驱动这些任务，并把 docker socket 挂进应用镜像。** 落选：socket 在宿主机上等同于 root，而且这个命令仍要读 compose 文件才能找到 postgres 服务——宿主机耦合只是挪了位置而非消除，应用镜像还得带上 pgBackRest 或用 `docker exec` 才能到达数据库。
@@ -68,4 +69,4 @@ markpost 的周期性工作曾跑在部署宿主机上，位于发布产品的�
 - **postgres 容器里多了一个常驻进程。** crond 以 root 运行在 PID 1 的 postgres 旁边，而入口包装脚本必须让 postgres 始终是 PID 1——`docker stop` 发信号的对象——每一次基础镜像升级都得如此。
 - **镜像过旧表现为检查超时。** crond 固化在镜像里，仍在运行早于本次变更的镜像的容器没有 crond，其 Healthchecks 检查只会超时；[备份 runbook](../../../../docs/backup.zh.md) 写明了区分"crond 不在"与"任务失败"的两条命令。
 - **延后事项，各自是一项后续工作：** 容器之外恢复演练的机制；B2 上 `dumps/*` 的生命周期规则及其管过的 dump 对象；清理时的缓存失效。
-- **playbook 无法代劳的运维步骤。** 在 kuma 中删除两个 `db backup (push)` 监控；在 Healthchecks 中创建 `markpost-<env>-backup`、`markpost-<env>-backup-check`、`markpost-<env>-retention` 三个检查；把 `healthchecks_ping_key` 写入 vault、`healthchecks_ping_url` 写入 `group_vars/<env>/vars.yml`；移除 vault 里的 `kuma_backup_url`（`python3 scripts/vault.py remove <env> kuma_backup_url`）；退役的 `*.log` 文件留在应用目录下，由运维者自行删除。
+- **playbook 无法代劳的运维步骤。** 已于 2026-12-26 经各工具的 API 完成（见[按域名接线的可观测性](../process/2026-12-26-observability-wiring-by-name.zh.md)）：kuma 中两个 `db backup (push)` 监控已删除；Healthchecks 的 `markpost` 项目持有 `markpost-<env>-backup`、`markpost-<env>-backup-check`、`markpost-<env>-retention` 三个检查；`healthchecks_ping_key` 在每个环境的 vault 里，`healthchecks_ping_url` 在 `group_vars/all.yml` 里，对三个环境是同一个值；vault 里的 `kuma_backup_url` 已移除（`python3 scripts/vault.py remove <env> kuma_backup_url`）。退役的 `*.log` 文件留在应用目录下，由运维者自行删除。

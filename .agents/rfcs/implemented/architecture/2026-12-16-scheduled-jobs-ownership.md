@@ -24,14 +24,14 @@ markpost's recurring work ran on the deployment host, outside the images that sh
 
 ### Configuration
 
-| Key | Default | Meaning |
-| --- | --- | --- |
-| `[retention].schedule` | `15 4 * * *` | Cron expression (UTC) for the sweep; `off` disables it. |
-| `[retention].batch_size` | `1000` | Rows deleted per statement, as the on-demand commands take. |
-| `[retention].healthchecks_url` | empty | Ping URL of the sweep's check; empty runs the sweep unreported. |
-| `[heartbeat].url` | `http://127.0.0.1:2053/api/v1/ready` | Readiness endpoint probed each interval. |
-| `[heartbeat].interval` | `60s` | Time between beats. |
-| `[heartbeat].kuma_url` | empty | Bare kuma push endpoint; empty turns the heartbeat off. |
+| Key                            | Default                              | Meaning                                                         |
+| ------------------------------ | ------------------------------------ | --------------------------------------------------------------- |
+| `[retention].schedule`         | `15 4 * * *`                         | Cron expression (UTC) for the sweep; `off` disables it.         |
+| `[retention].batch_size`       | `1000`                               | Rows deleted per statement, as the on-demand commands take.     |
+| `[retention].healthchecks_url` | empty                                | Ping URL of the sweep's check; empty runs the sweep unreported. |
+| `[heartbeat].url`              | `http://127.0.0.1:2053/api/v1/ready` | Readiness endpoint probed each interval.                        |
+| `[heartbeat].interval`         | `60s`                                | Time between beats.                                             |
+| `[heartbeat].kuma_url`         | empty                                | Bare kuma push endpoint; empty turns the heartbeat off.         |
 
 `off` exists because Viper's `AutomaticEnv` ignores an environment variable set to an empty string: an operator who sets `MARKPOST_RETENTION__SCHEDULE=""` would otherwise keep the default. The deployment renders these keys in [`config.toml.j2`](../../../../devops/ansible/templates/config.toml.j2) and hands the image its two ping URLs through the compose environment (`HEALTHCHECKS_BACKUP_URL`, `HEALTHCHECKS_CHECK_URL`). It refuses to deploy when the vaulted ping key is set without `healthchecks_ping_url`: the templates would render a relative URL, which the server's config validation rejects at startup.
 
@@ -44,6 +44,7 @@ In [`backend/internal/jobs`](../../../../backend/internal/jobs/), the schedule t
 On the built image — `postgres:17-alpine` plus the Dockerfile and `backup.py` as committed, built by compose from an app directory laid out the way the playbook leaves it, with an every-minute crontab and a fake Healthchecks container — the jobs run as the postgres user beside a root-owned crond while postgres stays PID 1. On the fail path (repository not yet initialised) both jobs send `/start` and then `/fail` with pgBackRest's output and keep their exit codes; on the success path they send `ok (age=50s, pg_wal segments=4)` and `incr backup exit 0` with the log tail. With Healthchecks unreachable each ping is tried three times, logged, and the job still succeeds; a relative ping URL is logged the same way (`ValueError: unknown url type`) and the job still runs; with no ping URL configured the job prints a notice and succeeds. `docker stop` reaches postgres through the entrypoint wrapper: fast shutdown, exit 0.
 
 On the built application image — the branch's `docker/Dockerfile`, a sibling `postgres:17-alpine` over the shared socket volume, and the `config.toml` the template renders, with both monitor URLs pointed at a local recorder — `migrate up` and `serve` answer `/api/v1/ready` with 200 two seconds after start, and `app-*.jsonl` carries `recurring jobs started` with `heartbeat_kuma=true`. `MARKPOST_HEARTBEAT__INTERVAL=5s` and `MARKPOST_RETENTION__SCHEDULE=* * * * *` override the file's values: the heartbeat pushes `status=up&msg=ready` every five seconds and `status=down` while postgres is stopped (readiness 503), then `up` again once it is back; the sweep sends `/start` and `posts deleted=0 history deleted=0`. A push URL whose host does not resolve is logged as `heartbeat push failed` on every interval and changes nothing else. `docker compose stop` ends with `shutting down`, `server stopped`, exit code 0.
+
 ## Alternatives considered
 
 - **A backend command driving the jobs through the Docker SDK, with the docker socket mounted into the app image.** Lost: the socket is root-equivalent on the host, and the command would still read the compose file to find the postgres service — the host coupling moved rather than removed, with the app image needing pgBackRest or `docker exec` to reach the database.
@@ -68,4 +69,4 @@ What it costs and leaves open:
 - **A second long-lived process in the postgres container.** crond runs as root beside postgres as PID 1, and the entrypoint wrapper has to keep postgres as PID 1 — the process `docker stop` signals — on every base-image bump.
 - **A stale image reads as a late check.** crond is baked into the image, so a container still on an image older than this change has no crond, and its Healthchecks check simply goes late; [the backup runbook](../../../../docs/backup.md) names the two commands that tell a missing crond from a failing job.
 - **Deferred, each a follow-up of its own:** the mechanism of the external restore drill; the B2 lifecycle rule for `dumps/*` and the dump objects it governed; cache invalidation on the sweep.
-- **Operator steps the playbook cannot take.** In kuma, the two `db backup (push)` monitors are deleted; in Healthchecks, the checks `markpost-<env>-backup`, `markpost-<env>-backup-check`, and `markpost-<env>-retention` are created; `healthchecks_ping_key` goes into the vault and `healthchecks_ping_url` into `group_vars/<env>/vars.yml`; the vaulted `kuma_backup_url` is removed (`python3 scripts/vault.py remove <env> kuma_backup_url`); the retired `*.log` files stay under the app directory for the operator to delete.
+- **Operator steps the playbook cannot take.** Taken on 2026-12-26 through each tool's API ([observability wiring by name](../process/2026-12-26-observability-wiring-by-name.md)): the two `db backup (push)` monitors are deleted from kuma; Healthchecks holds the checks `markpost-<env>-backup`, `markpost-<env>-backup-check`, and `markpost-<env>-retention` in the project `markpost`; `healthchecks_ping_key` is in every environment's vault and `healthchecks_ping_url` in `group_vars/all.yml`, one value for all three; the vaulted `kuma_backup_url` is removed (`python3 scripts/vault.py remove <env> kuma_backup_url`). The retired `*.log` files stay under the app directory for the operator to delete.

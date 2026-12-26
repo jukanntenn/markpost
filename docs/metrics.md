@@ -57,6 +57,6 @@ Instruments with no call sites are marked dead — a declared instrument nothing
 
 ## VictoriaMetrics reconciliation
 
-Not queried — run `metricsdoc -live <vm-base-url>` to add a presence column from `/api/v1/metadata`.
+Live presence is not queried in this committed inventory.
 
 The `--live <vm-base-url>` flag adds a supplementary presence column reconciled against VictoriaMetrics `/api/v1/metadata`; it is informational and never part of the gates.

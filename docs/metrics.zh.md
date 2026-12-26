@@ -59,6 +59,6 @@
 
 ## VictoriaMetrics 对账
 
-未查询——运行 `metricsdoc -live <vm-base-url>` 可从 `/api/v1/metadata` 附加存在性列。
+本提交的清单不查询实时存在性。
 
 `--live <vm-base-url>` 标志会对照 VictoriaMetrics `/api/v1/metadata` 附加存在性补充列；该列仅供参考，从不参与门禁。

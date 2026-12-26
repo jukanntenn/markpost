@@ -96,10 +96,10 @@ markpost 的告警规则与看板位于本仓库 `devops/ansible/files/grafana/`
 
 [`deploy.yml`](../devops/ansible/deploy.yml) 只在对应环境的 vault 变量 `kuma_heartbeat_url` 已定义时渲染 `kuma_url`，setup 顺序为:
 
-1. 在 kuma 中把该环境的心跳监控项建在对应分组下——Push、interval 120、retries 2，先暂停到心跳到来为止，因为没有心跳的 push 监控会读作 down，而首个心跳为 down 会发通知——再复制其**裸** push URL；持有者可伪造心跳，务必当秘密对待。
+1. 在 kuma 中把该环境的心跳监控项建在对应分组下——Push、interval 120、retries 2——再复制其**裸** push URL；持有者可伪造心跳，务必当秘密对待。建成暂停状态：kuma 拒收发给暂停监控项的每一次推送，而恢复后尚无心跳的监控项在重试用尽后读作 down；在那之前到达的第一次推送会把它直接置为 up，不发通知。
 2. 入库:`python3 scripts/vault.py set <env> kuma_heartbeat_url`（在隐藏提示处粘贴 push URL）
-3. 部署:`ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass`——服务进程一开始监听就推送。
-4. 验证:应用日志（`<app_path>/data/logs/app-*.jsonl`）里有带 `heartbeat_kuma=true` 的 `recurring jobs started`，且 kuma 收到心跳。
+3. 部署:`ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass`——服务进程一开始监听就推送；监控项暂停期间推送被拒。
+4. 恢复监控项；一分钟内会有推送到达。验证:应用日志（`<app_path>/data/logs/app.jsonl`，在 staging 与 production 上属 root）里有带 `heartbeat_kuma=true` 的 `recurring jobs started`，且 kuma 收到心跳。
 
 要关掉心跳，删除该 vault 变量后部署。
 

@@ -96,10 +96,10 @@ The server pushes its own verdict: every 60 s it probes `http://127.0.0.1:<caddy
 
 [`deploy.yml`](../devops/ansible/deploy.yml) templates `kuma_url` only when the env's vault variable `kuma_heartbeat_url` is defined, so the setup order is:
 
-1. In kuma, add the env's heartbeat monitor under the env's group — Push, interval 120, retries 2, paused until the beats arrive, since a push monitor with no beat reads as down and a first beat that is down notifies — and copy its bare push URL; anyone holding it can forge up-beats, so treat it as a secret.
+1. In kuma, add the env's heartbeat monitor under the env's group — Push, interval 120, retries 2 — and copy its bare push URL; anyone holding it can forge up-beats, so treat it as a secret. Add it paused: kuma refuses every push to a paused monitor, and a resumed monitor with no beat reads as down once its retries run out; a push arriving before that turns it up without a notification.
 2. Vault it: `python3 scripts/vault.py set <env> kuma_heartbeat_url` (paste the push URL at the hidden prompt)
-3. Deploy: `ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass` — the server starts pushing as soon as it listens.
-4. Verify: the app log (`<app_path>/data/logs/app-*.jsonl`) carries `recurring jobs started` with `heartbeat_kuma=true`, and kuma receives beats.
+3. Deploy: `ansible-playbook devops/ansible/deploy.yml -e target=<env> --ask-become-pass` — the server starts pushing as soon as it listens; the pushes are refused while the monitor is paused.
+4. Resume the monitor; a push lands within a minute. Verify: the app log (`<app_path>/data/logs/app.jsonl`, root-owned on staging and production) carries `recurring jobs started` with `heartbeat_kuma=true`, and kuma receives beats.
 
 To turn the heartbeat off, delete the vault variable and deploy.
 

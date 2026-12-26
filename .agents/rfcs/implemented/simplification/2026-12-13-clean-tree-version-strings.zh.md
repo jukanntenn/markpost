@@ -19,13 +19,13 @@ Status: implemented
 - **只允许干净树。** `git status --porcelain=v1 --untracked-files=all` 有任何输出，`docker/build.py` 即拒绝构建，并把输出附在报错里，操作者能看到是哪些文件挡路。提交或 stash 之后即可恢复构建。
 - **版本串就是 git 的原样输出。** 它恰等于在仓库根执行 `git describe --tags --always` 的输出：HEAD 在 tag 上时是 tag 名，tag 之后是 `<tag>-<count>-g<hash>`，仓库还没有任何 tag 时是缩写提交哈希——首个 release tag 之前，每次 dev 构建也各自拥有唯一的身份。
 - **没有兜底串。** 不是 git 仓库的目录、或没有任何提交的仓库，构建直接失败；版本命令先于干净检查执行，因此这个失败是 describe 自己的报错，而不是误导性的脏树清单。无法命名来源的构建不构建。
-- **一条命令，规范只拼一次，两侧各自执行。** `docker/build.py` 在构建时解析版本串；dev 部署在部署 checkout 上用同一条 `git describe --tags --always` 计算期望版本。命令本身即共享契约，记录在 `specs/docker/build-specification.zh.md`；不存在共享脚本。
+- **一条命令，规范只拼一次，两侧各自执行。** `docker/build.py` 在构建时解析版本串；dev 部署在部署 checkout 上用同一条 `git describe --tags --always` 计算期望版本。命令本身即共享契约，记录在 `docs/docker.zh.md`；不存在共享脚本。
 - **部署侧检查版本，不检查树。** 期望值只依赖提交：构建之后在部署 checkout 上做的本地编辑不会改变期望值——镜像装的是提交过的内容，检查报告相等是正确的。staging 与 production 继续与各自 pin 的 tag 比对。
 - **摘要机制已移除。** `scripts/build_version.py`、其单元测试与运行它们的 prek 钩子不复存在。
 
 ## 验证
 
-两道门禁是 `docker/build.py` 的既成行为：先执行 `git describe --tags --always`，它的失败就是构建的失败；随后 `git status --porcelain=v1 --untracked-files=all` 有任何输出即拒绝构建、附上 status 行——两者都以退出码 2（环境检查失败）结束。dev playbook 在部署 checkout 上用同一条命令计算期望版本，`/api/v1/version` 检查据此把运行中的镜像与其构建来源的提交比对。命令的拼法以 [`specs/docker/build-specification.zh.md`](../../../../specs/docker/build-specification.zh.md) 为唯一出处，两侧都从这里拼写。
+两道门禁是 `docker/build.py` 的既成行为：先执行 `git describe --tags --always`，它的失败就是构建的失败；随后 `git status --porcelain=v1 --untracked-files=all` 有任何输出即拒绝构建、附上 status 行——两者都以退出码 2（环境检查失败）结束。dev playbook 在部署 checkout 上用同一条命令计算期望版本，`/api/v1/version` 检查据此把运行中的镜像与其构建来源的提交比对。命令的拼法以 [`docs/docker.zh.md`](../../../../docs/docker.zh.md) 为唯一出处，两侧都从这里拼写。
 
 ## 考虑过的替代方案
 

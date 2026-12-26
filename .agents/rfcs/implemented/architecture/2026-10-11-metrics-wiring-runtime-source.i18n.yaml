@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-10-11-metrics-wiring-runtime-source.md
-2026-10-11-metrics-wiring-runtime-source.md: 91811836e7a5f0e69b9e8bb8175b63cf5785f32d
-2026-10-11-metrics-wiring-runtime-source.zh.md: 46370cce84d31a777dcfcc4058b68896ec26d19a
+2026-10-11-metrics-wiring-runtime-source.md: d0b244c7d849e8af75d8b0b1cda5a88b2aec0676
+2026-10-11-metrics-wiring-runtime-source.zh.md: 863f18d0d09de64f987aaac0a52720975c48c1ae

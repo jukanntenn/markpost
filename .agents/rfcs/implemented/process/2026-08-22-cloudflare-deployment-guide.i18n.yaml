@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-08-22-cloudflare-deployment-guide.md
-2026-08-22-cloudflare-deployment-guide.md: 302ed4f98603859877fc9b007a12ed5219be5cbf
-2026-08-22-cloudflare-deployment-guide.zh.md: 7ae91e31fb8fd6060ffaf041fccd254e7c6fb198
+2026-08-22-cloudflare-deployment-guide.md: 7ba63dd795d504a36bfac4f40e5c6c842808a84f
+2026-08-22-cloudflare-deployment-guide.zh.md: ff5e5353d3e5e2d86975929095dbd8e1cc5c00b0

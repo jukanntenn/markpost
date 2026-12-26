@@ -20,7 +20,7 @@ Status: implemented
 
 其余每份 Caddyfile 都是薄 wrapper，只含全局选项、`import core` 与一个按片段参数选择行为的站点块：纯 HTTP 用 `import markpost_site backend markpost_static`，生产用 `import markpost_site backend_xff markpost_static_cdn`，其 Jinja wrapper 插值回环发布的端口。站点块在 import 之外可持有 `tls`；TLS 变体 `docker/Caddyfile.local` 用它承载 `tls internal`。`import core` 相对引用文件解析，因此挂载到 `/etc/caddy/Caddyfile` 的 wrapper 原样使用烤入的核心：部署仍把它的 Caddyfile 挂载在这一路径上，运行拓扑不受影响——生产 TLS 仍按[共享网关设计](2026-08-23-origin-port-443-shared-gateway.zh.md)留在 host 网关。dev 与 staging 部署同一份 wrapper `Caddyfile.plain`，它与镜像默认文件携带相同的 `auto_https off` 全局选项——两份文件只有在全局选项一致时 adapt 结果才一致。安全响应头位于 `markpost_site`，因此镜像默认、e2e、本地验收与所有部署环境提供相同的响应头。
 
-**compose：保留分叉，锁定形状。** compose 家族的差异是按受众刻意设计的——自包含的 quickstart、无持久数据的验收栈、放宽限流的 e2e 栈、资源受限的压测栈——因此共享部分不做抽取，改为断言。`scripts/check_compose_shape.py` 从事实的属主文件读取标准：它渲染部署 compose 模板的生产场景，并断言其余每份 compose 文件在五个 GUC 的集合与取值（调优依据见 [Postgres 调优](../../../../specs/backend/postgres-tuning.zh.md)）、`postgres:17-alpine` 钉版、每个非常驻服务的日志轮转上限，以及凡使用 socket 卷处通过共享 socket 的 `pg_isready` 健康检查上保持一致。重新调优只改模板，检查自动跟随、无需改动。`scripts/check_compose_shape_test.py` 钉住被检结构——GUC 名与取值、钉版、上限、健康检查——模板改动无法悄然缩小检查覆盖面。刻意不同的文件按检查项登记在脚本的 `EXEMPT` 中：quickstart 的 `docker/docker-compose.yml` 与 `e2e/docker-compose.yml`，二者使用镜像默认的 Postgres 调优；e2e 栈同时不设日志上限，因为它每次运行后即被拆除。这份登记就是有意分歧的清单，条目所指的文件消失时门禁失败。
+**compose：保留分叉，锁定形状。** compose 家族的差异是按受众刻意设计的——自包含的 quickstart、无持久数据的验收栈、放宽限流的 e2e 栈、资源受限的压测栈——因此共享部分不做抽取，改为断言。`scripts/check_compose_shape.py` 从事实的属主文件读取标准：它渲染部署 compose 模板的生产场景，并断言其余每份 compose 文件在五个 GUC 的集合与取值（调优依据见 [Postgres 调优](../../../../docs/database.zh.md)）、`postgres:17-alpine` 钉版、每个非常驻服务的日志轮转上限，以及凡使用 socket 卷处通过共享 socket 的 `pg_isready` 健康检查上保持一致。重新调优只改模板，检查自动跟随、无需改动。`scripts/check_compose_shape_test.py` 钉住被检结构——GUC 名与取值、钉版、上限、健康检查——模板改动无法悄然缩小检查覆盖面。刻意不同的文件按检查项登记在脚本的 `EXEMPT` 中：quickstart 的 `docker/docker-compose.yml` 与 `e2e/docker-compose.yml`，二者使用镜像默认的 Postgres 调优；e2e 栈同时不设日志上限，因为它每次运行后即被拆除。这份登记就是有意分歧的清单，条目所指的文件消失时门禁失败。
 
 **部署时门禁与审计。** `devops/ansible/deploy.yml` 在每份渲染产物替换线上文件之前校验它，此时没有任何容器停止。compose 模板任务执行 `validate: docker compose -f %s config -q`。Caddyfile 模板任务把镜像拉取排在自身之前，用钉版镜像里的 caddy 校验自己的渲染产物——`docker run --rm -v %s:/etc/caddy/Caddyfile.check --entrypoint caddy {{ image }} validate --config /etc/caddy/Caddyfile.check --adapter caddyfile`——渲染文件暂存于 `/etc/caddy` 之内，`import core` 对烤入的核心解析。生产 host 网关站点块由 host 自己的 caddy 校验——`caddy validate --config %s --adapter caddyfile`——即网关运行的那个二进制。校验失败即任务失败，该任务的目标文件不被改动。钉版镜像是每台部署主机都有的校验器（dev 与 staging 主机的容器之外没有 caddy），评判文件的二进制就是将要服务它的二进制。`ansible-playbook devops/ansible/deploy.yml --check --diff` 把每份模板对着线上文件渲染，任何带外改动以 diff 形式报告；check 模式不写任何文件，也不运行校验。
 
@@ -59,7 +59,7 @@ Status: implemented
 
 共享路由随镜像发布。只改 Caddyfile 的边缘热修复需要一次镜像构建，而 wrapper 只能在烤有它所导入核心的镜像上运行。部署时的 Caddyfile 校验正是让这种耦合安全的东西：wrapper 部署到没有核心的钉版镜像上时校验失败，报 `File to import not found: core`，线上文件保持原位。quick start 不在这道护栏之内——它从 `main` 下载 `docker/Caddyfile` 并挂到 `jukanntenn/markpost:latest` 容器上，于是只要 `main` 的 wrapper 领先于镜像，容器的 Caddy 就在启动时以同一错误失败。
 
-格式与有效性门禁按文件名约定发现 Caddyfile；纯度扫描只认识 Caddy 2.9 已定义的路由指令，以及按约定承载 Caddyfile 语法的文件。约定之外命名的文件，或未来版本引入的指令，在清单收录之前对门禁不可见。形状门禁断言的是与生产渲染一致，不是调优本身的最优性：一个在全家族一致错误的值可以通过，调优判断仍由 [Postgres 调优](../../../../specs/backend/postgres-tuning.zh.md)规范承载。check 模式不运行校验，因此 `--check --diff` 报告漂移，但对渲染产物能否被接受不作任何承诺。
+格式与有效性门禁按文件名约定发现 Caddyfile；纯度扫描只认识 Caddy 2.9 已定义的路由指令，以及按约定承载 Caddyfile 语法的文件。约定之外命名的文件，或未来版本引入的指令，在清单收录之前对门禁不可见。形状门禁断言的是与生产渲染一致，不是调优本身的最优性：一个在全家族一致错误的值可以通过，调优判断仍由 [Postgres 调优](../../../../docs/database.zh.md)规范承载。check 模式不运行校验，因此 `--check --diff` 报告漂移，但对渲染产物能否被接受不作任何承诺。
 
 ## Verification
 

@@ -22,7 +22,7 @@ markpost runs a **reject-without-revocation** grace window.
 
 **No frontend change.** The client's refresh-failure handling (logout → re-login) is unchanged; the crashed device re-authenticates while other tabs and devices keep their sessions — the harm this decision removes.
 
-Docs: `specs/auth.md` §2.2–2.5 document the columns and the window; `specs/backend/database-schema.md` carries the `revoked_at` row and the relaxed write-once wording; both bilingual twins updated in the same change.
+Docs: `docs/auth.md` §2.2–2.5 document the columns and the window; `docs/database.md` carries the `revoked_at` row and the relaxed write-once wording; both bilingual twins updated in the same change.
 
 ## Alternatives considered
 

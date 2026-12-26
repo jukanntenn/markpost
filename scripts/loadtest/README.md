@@ -7,7 +7,7 @@ End-to-end HTTP load tests for markpost. For the 2c/2g/3Mbps capacity study
 [`capacity/`](capacity/README.md); the scenarios below are the per-mechanism
 regression suite. The design targets the real
 production architecture from
-[`specs/backend/caching.md`](../../specs/backend/caching.md):
+[`docs/caching.md`](../../docs/caching.md):
 the origin sits behind a **Cloudflare CDN**, so it almost never sees a plain
 repeat GET (the edge absorbs those). What reaches the origin is (a) **cold
 misses** — the first render of a QID for an edge node — and (b) **CDN

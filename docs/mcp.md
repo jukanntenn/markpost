@@ -2,7 +2,7 @@
 
 English | [中文](mcp.zh.md)
 
-`markpost-mcp` is the standalone MCP server that lets AI agents (Claude Desktop, Cursor, ZCode, VS Code, …) operate a markpost instance: publish and read posts, manage delivery channels, and — for admins — run the full admin surface. The design reference is [specs/mcp/mcp-server.md](../specs/mcp/mcp-server.md).
+`markpost-mcp` is the standalone MCP server that lets AI agents (Claude Desktop, Cursor, ZCode, VS Code, …) operate a markpost instance: publish and read posts, manage delivery channels, and — for admins — run the full admin surface. The design reference is [docs/mcp-server.md](../docs/mcp-server.md).
 
 ## 1. Install
 

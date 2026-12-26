@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record docs/deployment-cloudflare.md
-deployment-cloudflare.md: 7cffa4184d02fd117ad1acfc43918b0ee8c0127a
-deployment-cloudflare.zh.md: 27b2017bd13f26c19eea5774aefbc0bedcbe29e3
+deployment-cloudflare.md: 896dd1c4f146d7f6ca17008325d7a4355faa681b
+deployment-cloudflare.zh.md: 09e384d4c00e2f357b9b357b27b01d98012c9e92

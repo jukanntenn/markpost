@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-回答针对 2c/2g/3Mbps-无-Cloudflare 生产目标的两个问题：**甜点位在哪**（SLO 保持且有余量的可持续速率），以及**硬上限在哪**（每种机制撞上哪堵资源墙）。完整方法论与结果：仓库根 load-test README 引用的 `docs` 报告；设计讨论位于 `specs/backend/caching.md`。
+回答针对 2c/2g/3Mbps-无-Cloudflare 生产目标的两个问题：**甜点位在哪**（SLO 保持且有余量的可持续速率），以及**硬上限在哪**（每种机制撞上哪堵资源墙）。完整方法论与结果：仓库根 load-test README 引用的 `docs` 报告；设计讨论位于 `docs/caching.md`。
 
 ## 布局
 

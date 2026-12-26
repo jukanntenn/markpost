@@ -10,7 +10,7 @@ Retention in markpost is one-size-fits-all: `[post] retention_days` (default 7, 
 
 ## Decision
 
-A single per-user retention policy drives **both** `posts` and `delivery_history`, preserving the standing invariant that history outlives no post by more than the post's own lifetime ([delivery scheduler spec](../../../../specs/backend/delivery-scheduler.md)).
+A single per-user retention policy drives **both** `posts` and `delivery_history`, preserving the standing invariant that history outlives no post by more than the post's own lifetime ([delivery scheduler spec](../../../../docs/delivery.md)).
 
 **Data model — `users.retention_days INT NULL`** (migration `000010_user_retention`), one column by the same reasoning that put `vip` on `users` ([VIP flag MRFC](2026-08-23-user-vip-flag.md)):
 

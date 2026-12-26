@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-08-21-documentation-gates-and-mrfc-system.md
-2026-08-21-documentation-gates-and-mrfc-system.md: 7f8a350054103d1d8afc4e3ee65d8d78f8dc70b5
-2026-08-21-documentation-gates-and-mrfc-system.zh.md: 7f6c6a3be38130b75ce1b1447d9e51667c5fc77a
+2026-08-21-documentation-gates-and-mrfc-system.md: 5a0c75e125201f0a52cfbfb77c6ac5630449afb2
+2026-08-21-documentation-gates-and-mrfc-system.zh.md: ac177032c7b45c5502571749456301a3262b038f

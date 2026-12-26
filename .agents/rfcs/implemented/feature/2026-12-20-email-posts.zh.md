@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-一封邮件成为第二种 kind 的文章。[`posts.kind`](../../../../specs/backend/database-schema.zh.md) 取 `markdown`——默认值，也是所有存量行的值——或 `email`；邮件文章把原始邮件及其页面要展示的头部字段保存在一行一一对应的 `post_emails` 记录里，把主题与纯文本摘要放进 `posts.title` 与 `posts.body`，因此列表、搜索、关键词过滤、保留期、删除与投递队列都像对待其他文章一样对待它。[邮件文章规范](../../../../specs/backend/email-posts.zh.md) 是现状参考；下面各段记录的是那份规范无法自行重新推导的内容。
+一封邮件成为第二种 kind 的文章。[`posts.kind`](../../../../docs/database.zh.md) 取 `markdown`——默认值，也是所有存量行的值——或 `email`；邮件文章把原始邮件及其页面要展示的头部字段保存在一行一一对应的 `post_emails` 记录里，把主题与纯文本摘要放进 `posts.title` 与 `posts.body`，因此列表、搜索、关键词过滤、保留期、删除与投递队列都像对待其他文章一样对待它。[邮件文章规范](../../../../docs/email-posts.zh.md) 是现状参考；下面各段记录的是那份规范无法自行重新推导的内容。
 
 **接收复用文章路由。** `POST /:post_key` 先读取 `kind` 字段：不带该字段、取值为 `null` 或 `markdown` 的请求，按原样绑定并校验；`email` 则绑定 `raw` 中 base64 编码的 RFC 5322 邮件与可选的 `notify_type`。没有第二条路由、第二把密钥或第二个限流器需要配置，早于 kind 出现的调用方不受影响——`backend/internal/api/rest/v1/post_email_test.go` 中的差分测试把十七种请求形态分别送入当前 handler 与 kind 出现之前的绑定逻辑副本，要求两者响应完全一致。
 

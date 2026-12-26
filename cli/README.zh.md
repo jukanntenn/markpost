@@ -53,4 +53,4 @@ make lint
 make acceptance   # e2e: needs MARKPOST_E2E_BASE_URL/USERNAME/PASSWORD, skips otherwise
 ```
 
-设计:[specs/cli.zh.md](../specs/cli.zh.md) · 决策:[MRFC](../.agents/rfcs/implemented/feature/2026-09-03-standalone-agent-cli.zh.md) · 子树规范:[AGENTS.md](AGENTS.md)
+设计:[docs/cli.zh.md](../docs/cli.zh.md) · 决策:[MRFC](../.agents/rfcs/implemented/feature/2026-09-03-standalone-agent-cli.zh.md) · 子树规范:[AGENTS.md](AGENTS.md)

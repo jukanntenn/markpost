@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/testing/2026-05-27-testcontainers-real-postgres-testing.md
-2026-05-27-testcontainers-real-postgres-testing.md: fbae0847ea587461e702978c5d4b3ab08263e1fc
-2026-05-27-testcontainers-real-postgres-testing.zh.md: 51f1726fba4d278a3f13d62514eb3044d0aa57f2
+2026-05-27-testcontainers-real-postgres-testing.md: 7c1567f0bbf39de9c88fef0970f5fd4e205d96e8
+2026-05-27-testcontainers-real-postgres-testing.zh.md: 3e02b1f056340faf118ac34f8aa22d9d74db7652

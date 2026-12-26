@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/feature/2026-08-31-keyword-filter-input-ux.md
-2026-08-31-keyword-filter-input-ux.md: 3f1ae068591e849c47c7aef99ea1a0153fcd9a59
-2026-08-31-keyword-filter-input-ux.zh.md: 84d280c20359a84b58d3722e4cfb8c2022b4c2f5
+2026-08-31-keyword-filter-input-ux.md: 81429f183e24eb4d0bde7f5636cb220baa4bff30
+2026-08-31-keyword-filter-input-ux.zh.md: f84e49277e04e862aa0b6f1e0785ed70a92bbf21

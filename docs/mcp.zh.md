@@ -2,7 +2,7 @@
 
 [English](mcp.md) | 中文
 
-`markpost-mcp` 是独立的 MCP 服务器，让 AI agent（Claude Desktop、Cursor、ZCode、VS Code 等）操作 markpost 实例：发布与读取帖子、管理投递渠道，admin 凭据下还可运行完整管理面。设计参考见 [specs/mcp/mcp-server.zh.md](../specs/mcp/mcp-server.zh.md)。
+`markpost-mcp` 是独立的 MCP 服务器，让 AI agent（Claude Desktop、Cursor、ZCode、VS Code 等）操作 markpost 实例：发布与读取帖子、管理投递渠道，admin 凭据下还可运行完整管理面。设计参考见 [docs/mcp-server.zh.md](../docs/mcp-server.zh.md)。
 
 ## 1. 安装
 

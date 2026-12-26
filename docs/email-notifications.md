@@ -2,7 +2,7 @@
 
 English | [中文](email-notifications.zh.md)
 
-markpost turns a machine email — a Grafana alert, a CI result, a backup report — into a rendered page and a Feishu card that links to it. mailrise hands the message over: a recipient whose mailrise configuration names a markpost address is relayed to markpost, and every other recipient keeps its direct apprise notification. This guide covers routing a recipient to markpost, the markpost address, verification and troubleshooting. What markpost does with the message is specified in [the email posts spec](../specs/backend/email-posts.md); why it does it that way is in [the email posts RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.md).
+markpost turns a machine email — a Grafana alert, a CI result, a backup report — into a rendered page and a Feishu card that links to it. mailrise hands the message over: a recipient whose mailrise configuration names a markpost address is relayed to markpost, and every other recipient keeps its direct apprise notification. This guide covers routing a recipient to markpost, the markpost address, verification and troubleshooting. What markpost does with the message is specified in [email-posts.md](email-posts.md); why it does it that way is in [the email posts RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.md).
 
 ## Before routing a recipient to markpost
 

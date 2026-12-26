@@ -2,7 +2,7 @@
 
 [English](email-notifications.md) | 中文
 
-markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告——变成一个渲染后的页面，以及一张链接到该页面的飞书卡片。邮件由 mailrise 交出：mailrise 配置里写了 markpost 地址的收件人被转投给 markpost，其余收件人照旧收到直投的 apprise 通知。本指南涵盖如何把一个收件人转给 markpost、markpost 地址、验证与排障。markpost 如何处理这封邮件，见[邮件文章规范](../specs/backend/email-posts.zh.md)；为何这样处理，见[邮件文章 RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.zh.md)。
+markpost 把一封机器邮件——Grafana 告警、CI 结果、备份报告——变成一个渲染后的页面，以及一张链接到该页面的飞书卡片。邮件由 mailrise 交出：mailrise 配置里写了 markpost 地址的收件人被转投给 markpost，其余收件人照旧收到直投的 apprise 通知。本指南涵盖如何把一个收件人转给 markpost、markpost 地址、验证与排障。markpost 如何处理这封邮件，见[email-posts.zh.md](email-posts.zh.md)；为何这样处理，见[邮件文章 RFC](../.agents/rfcs/implemented/feature/2026-12-20-email-posts.zh.md)。
 
 ## 把收件人转到 markpost 之前
 

@@ -10,7 +10,7 @@ The frontend assumed a Node server at the edge: server-side proxying of `/api` t
 
 ## Decision
 
-`frontend/next.config.ts` pins `output: "export"` unconditionally: the build produces plain static files under `frontend/out/`, which Caddy serves. During development only (`NODE_ENV !== "production"`), a `rewrites()` block proxies `/api/v1` and `/swagger` to `BACKEND_URL` (default `http://127.0.0.1:7330`) so the dev server talks to a local backend; the block is attached only in dev because the mere presence of the `rewrites` key triggers a build warning under static export. The frontend never gains a `middleware.ts` or `proxy.ts` — a static export cannot run one. i18n is pure-client next-intl; OAuth completes as a same-page redirect; client-side route guards are UX only, with security enforced by the backend (see `specs/frontend/routes.md`).
+`frontend/next.config.ts` pins `output: "export"` unconditionally: the build produces plain static files under `frontend/out/`, which Caddy serves. During development only (`NODE_ENV !== "production"`), a `rewrites()` block proxies `/api/v1` and `/swagger` to `BACKEND_URL` (default `http://127.0.0.1:7330`) so the dev server talks to a local backend; the block is attached only in dev because the mere presence of the `rewrites` key triggers a build warning under static export. The frontend never gains a `middleware.ts` or `proxy.ts` — a static export cannot run one. i18n is pure-client next-intl; OAuth completes as a same-page redirect; client-side route guards are UX only, with security enforced by the backend (see `docs/frontend.md`).
 
 ## Alternatives considered
 

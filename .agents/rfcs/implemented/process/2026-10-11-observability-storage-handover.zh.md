@@ -14,7 +14,7 @@ NAS(192.168.5.57)上的三个观测存储——Jaeger(traces)、VictoriaMetrics 
 
 三个存储的配置标准化与收编入库完全位于外部 devops 运维仓库,以一服务一 playbook 的 Ansible playbook 交付:`ansible/victoriametrics.yml`、`ansible/victorialogs.yml`、`ansible/jaeger.yml`。[issue #134](https://github.com/jukanntenn/markpost/issues/134) 正文即 devops 侧的内容规格。
 
-markpost 是纯粹的遥测生产方。本仓库不携带任何存储配置——无 playbook、无钉版、无存储秘密。生产方一侧及其查询消费([可观测 spec](../../../../specs/backend/observability.zh.md))是 markpost 仅有的自有面;传输链路按 [frp 传输 MRFC](2026-09-19-otlp-transport-frp-exposure.zh.md) 保持在外部。
+markpost 是纯粹的遥测生产方。本仓库不携带任何存储配置——无 playbook、无钉版、无存储秘密。生产方一侧及其查询消费([可观测 spec](../../../../docs/observability.zh.md))是 markpost 仅有的自有面;传输链路按 [frp 传输 MRFC](2026-09-19-otlp-transport-frp-exposure.zh.md) 保持在外部。
 
 playbook 所钉的存储与版本:Jaeger 2.20.0(traces)、VictoriaMetrics v1.151.0(`vmsingle`,metrics)、VictoriaLogs v1.52.0(logs)。发布面保持 `0.0.0.0`(8428 / 9428 / 16686),依单运维者的家庭内网信任模型。
 
@@ -24,7 +24,7 @@ playbook 所钉的存储与版本:Jaeger 2.20.0(traces)、VictoriaMetrics v1.151
 
 playbook 持有何物、为何持有——2026-10-11 已对照上游源码验证;运维部署位于 devops 仓库:
 
-- **Jaeger 钉在 2.20.0。** 上游 2.21.0 载入破坏性变更"Feat(query)!: remove v1 http endpoints the ui no longer calls"(PR #9260):v1 REST API 同时支撑 markpost 的 agent 查询面(`/api/traces`,[可观测 spec](../../../../specs/backend/observability.zh.md))与 Grafana 内置的 Jaeger 数据源。解除钉版的条件:Grafana 数据源迁移之后再评估。`jaegertracing/jaeger:2.20.0` 镜像以 USER 10001 运行,badger 数据目录的属主随之而来。
+- **Jaeger 钉在 2.20.0。** 上游 2.21.0 载入破坏性变更"Feat(query)!: remove v1 http endpoints the ui no longer calls"(PR #9260):v1 REST API 同时支撑 markpost 的 agent 查询面(`/api/traces`,[可观测 spec](../../../../docs/observability.zh.md))与 Grafana 内置的 Jaeger 数据源。解除钉版的条件:Grafana 数据源迁移之后再评估。`jaegertracing/jaeger:2.20.0` 镜像以 USER 10001 运行,badger 数据目录的属主随之而来。
 - **VictoriaMetrics 运行 `-storage.minFreeDiskSpaceBytes=1GB`**——共享 128GB SSD 上的保护阀;上游默认仅 100MB,低于阈值时存储自行切换为只读、停止接收新数据。其余标志形态:`storageDataPath`、`retentionPeriod=90d`、`memory.allowedBytes=300MB`、`selfScrapeInterval=10s`。
 - **VictoriaLogs 运行 `-storage.minFreeDiskSpaceBytes=1GB`**(上游默认 10MB),并以 `-retention.maxDiskSpaceUsageBytes=20GiB` 为界(10GiB → 20GiB;上游默认 0——即无字节上限)。20GiB 上限与 30d 保留期并行约束、先到者生效,自动丢弃最旧的按日分区;20GiB 约为租户增长留了 ~2x 余量,占 SSD 的 ≈16%。
 - **devops 侧跟进项**,由该仓库承担、在此留档以免边界遗失:VictoriaLogs `-deleteAuthKey` 保护破坏性的 `/delete/*` 端点(OSS 支持);如有需要,对 8428 / 9428 / 16686 未认证面的进一步收紧在网络层进行。
@@ -39,6 +39,6 @@ playbook 持有何物、为何持有——2026-10-11 已对照上游源码验证
 
 ## Consequences
 
-买到:平台配置跟随运维者——每个存储 playbook 只有一个家,即 devops 运维仓库——租户仓库保持纯生产方;钉版与保护标志的理由留存于本记录,而非消散在另一个仓库的 YAML 里。markpost 的查询接口不变:Prometheus querying API、LogsQL、Jaeger REST([可观测 spec](../../../../specs/backend/observability.zh.md))。
+买到:平台配置跟随运维者——每个存储 playbook 只有一个家,即 devops 运维仓库——租户仓库保持纯生产方;钉版与保护标志的理由留存于本记录,而非消散在另一个仓库的 YAML 里。markpost 的查询接口不变:Prometheus querying API、LogsQL、Jaeger REST([可观测 spec](../../../../docs/observability.zh.md))。
 
 代价与义务:存储理由分处两个仓库——本记录持有"为什么",devops 仓库持有在役标志值,两者各自独立更新;解除 Jaeger 钉版要等 Grafana 数据源迁移这一 devops 侧步骤。devops 侧按 issue #134 正文交付三个 playbook,`-deleteAuthKey` 与任何网络层收紧在该侧保持开放。存储变更后的遥测到达验证仍属管道自身的 no-data 告警(telemetry-gap,依[观测接线整修 MRFC](2026-10-04-observability-wiring-overhaul.zh.md)的告警归属边界)——本仓库不为其添加任何按存储的监控。

@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/feature/2026-09-02-user-facing-retention-visibility.md
-2026-09-02-user-facing-retention-visibility.md: e763e4120fc4c017280ec87dc9ccbe640cfc008a
-2026-09-02-user-facing-retention-visibility.zh.md: 8b64029faeda76aa6494377d1d6559c5de704132
+2026-09-02-user-facing-retention-visibility.md: 5104f816286bb02d389152e05104a93eea6c4d9a
+2026-09-02-user-facing-retention-visibility.zh.md: d606b3c2016052c4e205b7ebdad816c1abcd50db

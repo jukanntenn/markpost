@@ -6,7 +6,7 @@ Status: implemented
 
 ## Problem
 
-markpost 以单实例运行：一台 VPS、一个 Postgres 容器、无副本。服务器宕机或宿主丢失数据，一切皆失 —— 部署管线完全没有安排任何备份。数据是按用户保留策略管理的瞬时内容（全局默认 7 天；VIP 子集可无限保留，见[保留策略 MRFC](../feature/2026-08-31-per-user-history-retention-policy.zh.md)），写入约 0.12 次/秒；而 VPS 上行链路约 3 Mbps —— 出站字节正是[缓存规格](../../../../specs/backend/caching.zh.md)已经围绕设计的约束瓶颈。因此恢复设计必须相称：以最小成本换最小损失，备份流量按**新增写入**而非存量数据定尺，且不带副本运维的复杂度。
+markpost 以单实例运行：一台 VPS、一个 Postgres 容器、无副本。服务器宕机或宿主丢失数据，一切皆失 —— 部署管线完全没有安排任何备份。数据是按用户保留策略管理的瞬时内容（全局默认 7 天；VIP 子集可无限保留，见[保留策略 MRFC](../feature/2026-08-31-per-user-history-retention-policy.zh.md)），写入约 0.12 次/秒；而 VPS 上行链路约 3 Mbps —— 出站字节正是[缓存规格](../../../../docs/caching.zh.md)已经围绕设计的约束瓶颈。因此恢复设计必须相称：以最小成本换最小损失，备份流量按**新增写入**而非存量数据定尺，且不带副本运维的复杂度。
 
 ## Decision
 
@@ -37,4 +37,4 @@ DR 档位是**pgBackRest WAL 归档到 Backblaze B2**，由部署管线供给、
 
 ## Consequences
 
-这笔取舍买到的是：RPO ≤ 5 分钟，占用 3 Mbps 链路不足 1%，成本 ≤ $0.10/月，且传输量随写入缩放 —— 到设计上限 ~15 GB 时同一设计仍然装得下（每月全量变大，日流仍是 ~MB 级），而任何重复的全量 dump 装不下。它付出的代价是：激活随一次计划内 postgres 重启（`archive_mode` 是 postmaster 上下文）；本地构建的派生镜像由我们维护（Alpine 包更新随基础镜像重建到来）；归档停滞会撑满 `pg_wal` 直至写路径死亡 —— 依次以 `archive-push-queue-max=1GiB` 背压、每日 check/新鲜度告警、`pg_wal` 绊线和 40 GB 盘上按天计的余量缓解。恢复路径没有按计划被演练：容器之外的继任演练是[定时任务决策](2026-12-16-scheduled-jobs-ownership.zh.md)里的一项待定后续。pgBackRest 自身刚经历维护者更替 —— 2026-04-27 被唯一维护者归档，2026-05-19 起由付费赞助联盟（Percona、AWS、Supabase 等）接管 —— 仓库格式 MIT、对象自存于 B2，即使项目停滞，既有备份仍可被任何旧版本二进制恢复。损失界定：WAL 尾巴外加[调优规格](../../../../specs/backend/postgres-tuning.zh.md)已接受的 `synchronous_commit=off` ~600 ms 窗口。运行时激活 —— 建桶、无删除键、生命周期规则、vault 密钥对、首次 stanza-create + 全量 —— 是运维者工作，记录在 [`docs/backup.md`](../../../../docs/backup.zh.md)；当前态势见 [`specs/backend/disaster-recovery.md`](../../../../specs/backend/disaster-recovery.zh.md)。
+这笔取舍买到的是：RPO ≤ 5 分钟，占用 3 Mbps 链路不足 1%，成本 ≤ $0.10/月，且传输量随写入缩放 —— 到设计上限 ~15 GB 时同一设计仍然装得下（每月全量变大，日流仍是 ~MB 级），而任何重复的全量 dump 装不下。它付出的代价是：激活随一次计划内 postgres 重启（`archive_mode` 是 postmaster 上下文）；本地构建的派生镜像由我们维护（Alpine 包更新随基础镜像重建到来）；归档停滞会撑满 `pg_wal` 直至写路径死亡 —— 依次以 `archive-push-queue-max=1GiB` 背压、每日 check/新鲜度告警、`pg_wal` 绊线和 40 GB 盘上按天计的余量缓解。恢复路径没有按计划被演练：容器之外的继任演练是[定时任务决策](2026-12-16-scheduled-jobs-ownership.zh.md)里的一项待定后续。pgBackRest 自身刚经历维护者更替 —— 2026-04-27 被唯一维护者归档，2026-05-19 起由付费赞助联盟（Percona、AWS、Supabase 等）接管 —— 仓库格式 MIT、对象自存于 B2，即使项目停滞，既有备份仍可被任何旧版本二进制恢复。损失界定：WAL 尾巴外加[调优规格](../../../../docs/database.zh.md)已接受的 `synchronous_commit=off` ~600 ms 窗口。运行时激活 —— 建桶、无删除键、生命周期规则、vault 密钥对、首次 stanza-create + 全量 —— 是运维者工作，记录在 [`docs/backup.md`](../../../../docs/backup.zh.md)；当前态势见 [`docs/backup.md`](../../../../docs/backup.zh.md)。

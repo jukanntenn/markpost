@@ -2,7 +2,7 @@
 
 [English](deployment-cloudflare.md) | 中文
 
-面向 SaaS 生产实例（`markpost.cc`）的操作指南：Cloudflare（Free 套餐）之后的 VPS 源站，经 Ansible playbook 部署。设计决策 —— SSL 模式、Origin CA、端口、客户端 IP 接力、缓存与清除契约 —— 见 [Cloudflare 规格](../specs/backend/cloudflare.zh.md)；已冻结的多环境参考（验收、dev、staging、运维任务）是 [`deployment.zh.md`](deployment.zh.md)。
+面向生产实例（`markpost.cc`）的操作指南：Cloudflare（Free 套餐）之后的 VPS 源站，经 Ansible playbook 部署。设计决策 —— SSL 模式、Origin CA、端口、客户端 IP 接力、缓存与清除契约 —— 见 [Cloudflare 参考](cloudflare.zh.md)；多环境部署参考（验收、dev、staging、运维任务）是 [`deployment.zh.md`](deployment.zh.md)。
 
 <a id="topology"></a>
 
@@ -18,7 +18,7 @@ Visitor ──HTTPS:443──> Cloudflare edge (proxied, Full strict) ──HTTP
 | 源站 | 宿主端口 443 → 宿主机 systemd Caddy 网关（VPS 上多服务共享），持 Origin CA 证书；把 `markpost.cc` 代理到 `127.0.0.1:8080` |
 | 应用 | 容器 Caddy 明文 HTTP `:2053`，仅回环发布；Go `127.0.0.1:7330`、`/app/frontend` 静态导出、Postgres 经共享 Unix-socket 卷   |
 
-443 是唯一启用边缘缓存的代理 HTTPS 端口 —— 其余代理 HTTPS 端口（2053、8443……）一律缓存禁用，重新启用仅限 Enterprise。不需要边缘缓存的服务可以留在那些端口上。
+443 是唯一启用边缘缓存的代理 HTTPS 端口 —— 其余代理 HTTPS 端口（2053、8443……）一律缓存禁用，重新启用仅限 Enterprise。不需要边缘缓存的服务可留在那些端口上。
 
 <a id="one-time-cloudflare-dashboard"></a>
 
@@ -35,9 +35,9 @@ Visitor ──HTTPS:443──> Cloudflare edge (proxied, Full strict) ──HTTP
 ## 一次性：源站 VPS
 
 1. **证书** —— 把 `origin.pem` 与 `origin.key` 放到宿主机的 `~/docker/markpost/certs/`（带外传输；私钥仅属主可读）。部署 playbook 会把它们复制到 `/etc/caddy/certs/markpost/` 供网关使用。
-2. **宿主 Caddy 网关** —— 宿主机上由 systemd 运行的 Caddy 绑定 443，配置为 `import /etc/caddy/conf.d/*.caddy`；部署 playbook 会模板化 markpost 的站点块（Origin CA TLS → 反向代理到回环端口）并在变更时重载。其他服务向同一目录丢各自的站点块即可接入。
+2. **宿主 Caddy 网关** —— 宿主机上由 systemd 运行的 Caddy 绑定 443，配置为 `import /etc/caddy/conf.d/*.caddy`；部署 playbook 会模板化 markpost 的站点块（Origin CA TLS → 反向代理到回环端口）并在变更时重载。其他服务丢入各自的站点块即可接入。
 3. **防火墙** —— 入站默认拒绝；保留 SSH 供管理；仅放行来自 Cloudflare 公布网段的 TCP 443，使源站只能经边缘到达。
-4. **`cloudflare_cidrs`** —— 把同一批网段（空格分隔）写入 `devops/ansible/group_vars/production/vars.yml`。当前列表的获取命令：
+4. **`cloudflare_cidrs`** —— 把同一批网段（空格分隔）写入 `devops/ansible/group_vars/production/vars.yml`。列表的获取命令：
 
 ```bash
 { curl -s https://www.cloudflare.com/ips-v4; echo; curl -s https://www.cloudflare.com/ips-v6; } | tr '\n' ' '
@@ -81,7 +81,7 @@ ansible localhost -m debug -a "var=<name>" \
 ansible-playbook devops/ansible/deploy.yml -e target=production --ask-become-pass
 ```
 
-playbook 渲染 compose + `config.toml`、拉取固定镜像、渲染 Caddyfile、落位宿主 Caddy 网关的站点块（变更时重载）、按 postgres → migrate → app 启动，并经边缘验证 health + version。这三份渲染产物各自在替换线上文件之前被校验，此时没有任何容器停止 —— compose 渲染结果经 `docker compose config`，Caddyfile 经固定镜像里的 caddy，网关站点块经宿主机自己的 caddy —— 校验器拒绝的文件会使本次执行失败，线上文件保持原样。
+playbook 渲染 compose + `config.toml`、拉取固定镜像、渲染 Caddyfile、落位宿主 Caddy 网关的站点块（变更时重载）、按 postgres → migrate → app 启动，并经边缘验证 health + version。每份渲染产物在替换线上文件之前被校验，此时没有任何容器停止 —— compose 经 `docker compose config`，Caddyfile 经固定镜像里的 caddy，网关站点块经宿主机自己的 caddy —— 被校验器拒绝的文件会使本次执行失败，线上文件保持原样。
 
 <a id="verify"></a>
 
@@ -93,7 +93,9 @@ curl -f https://markpost.cc/api/v1/version        # == expected_version
 curl -sD- -o /dev/null https://markpost.cc/<qid> | grep -i cf-cache-status   # MISS, then HIT on repeat (GET — HEAD is never cached)
 ```
 
-`CF-Cache-Status` 取值见[规格参考](../specs/backend/cloudflare.zh.md#cf-cache-status-reference)。若一切均为 `DYNAMIC` —— 包括无需任何规则就默认缓存的 `/_next/static/*` 资源 —— 说明整个 zone 的缓存被挂起：检查 **Development Mode**（Caching → Configuration；3 小时后自动结束），以及 Cache Rule 是否为 **Deployed** 而非草稿。失败时：在宿主机执行 `docker compose logs markpost`；恢复方式是 fix-forward —— 应用起来时迁移通常已经跑过。
+`CF-Cache-Status` 取值见 [Cloudflare 参考](cloudflare.zh.md#cf-cache-status-reference)。若一切均为 `DYNAMIC` —— 包括无需任何规则就默认缓存的 `/_next/static/*` 资源 —— 说明整个 zone 的缓存被挂起：检查 **Development Mode**（Caching → Configuration；3 小时后自动结束），以及 Cache Rule 是否为 **Deployed** 而非草稿。失败时：在宿主机执行 `docker compose logs markpost`；恢复方式是 fix-forward —— 应用起来时迁移通常已经跑过。
+
+<a id="recurring-cloudflare-cidr-resync"></a>
 
 <a id="recurring-cloudflare-cidr-resync"></a>
 

@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record docs/testing.md
+testing.md: 2b5d349a64cb15b37fa4aaa9ebf295f2b52d46c5
+testing.zh.md: 70da03d43b72bb3a8d23cdf18514bcde0eaf85b9

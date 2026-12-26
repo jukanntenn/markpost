@@ -31,4 +31,4 @@ Status: implemented
 
 ## Consequences
 
-着陆页承载完整 footer；控制台显示自己的运行版本——自托管运维真正需要的那块。`specs/frontend/routes.md`（+ 中文对）§06 随同一变更重写。两个代价：footer 链接集里的目的地若失效需剪除（现在都集中在 `src/lib/site.ts` 一个文件）；着陆页的 `landing.colophon` 命名空间同时装着 CTA 与 footer 文案——因二者渲染于同一组件而接受，CTA key（`heading`/`subheading`/`getStarted`）与 footer key（列、底条）在其内部仍界限分明。
+着陆页承载完整 footer；控制台显示自己的运行版本——自托管运维真正需要的那块。`docs/frontend.md`（+ 中文对）§06 随同一变更重写。两个代价：footer 链接集里的目的地若失效需剪除（现在都集中在 `src/lib/site.ts` 一个文件）；着陆页的 `landing.colophon` 命名空间同时装着 CTA 与 footer 文案——因二者渲染于同一组件而接受，CTA key（`heading`/`subheading`/`getStarted`）与 footer key（列、底条）在其内部仍界限分明。

@@ -22,7 +22,7 @@ markpost 运行**拒绝但不全量吊销**(reject-without-revocation)的宽限�
 
 **前端零改动。**客户端刷新失败的处理(登出 → 重新登录)不变;崩溃设备重新认证,其他标签页与设备的会话得以幸存——这正是本决策消除的伤害。
 
-文档:`specs/auth.md` §2.2–2.5 记载两列与窗口;`specs/backend/database-schema.md` 带有 `revoked_at` 行与放宽后的只写表表述;中文双胞胎同变更更新。
+文档:`docs/auth.md` §2.2–2.5 记载两列与窗口;`docs/database.md` 带有 `revoked_at` 行与放宽后的只写表表述;中文双胞胎同变更更新。
 
 ## Alternatives considered
 

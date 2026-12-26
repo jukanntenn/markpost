@@ -11,7 +11,7 @@ Status: implemented
 - `markpost.auth.login_success_total` / `login_failure_total` / `token_refresh_total` 在 `internal/observability/metrics.go` 中已声明，但没有任何代码递增过它们——auth 服务根本没有 metrics 端口。
 - Go 运行时指标来自一个手写块（`registerRuntimeMetrics`）：四个由 `runtime.ReadMemStats` 回 Callback 采样的 `process.runtime.go.*` gauge。ReadMemStats 是 OTel 项目刻意规避的近乎 stop-the-world 的调用；指标名不遵循任何约定；采样也错过了现代 `runtime/metrics` API 暴露的一切（内存上限、GC goal、处理器上限）。
 - 投递时延不可观测：队列是"先入队再扫描"（ticker 认领 attempt 行），没有任何请求时长 span 覆盖入队→派发的间隙，而重试会把该间隙拉长到 36 分钟。
-- 指标清单是 [observability.md](../../../../specs/backend/observability.zh.md) 里一张手工维护的表，没有任何机制把它与代码绑定——三个 dead 的 auth 计数器证明了它无法暴露漂移。
+- 指标清单是 [observability.md](../../../../docs/observability.zh.md) 里一张手工维护的表，没有任何机制把它与代码绑定——三个 dead 的 auth 计数器证明了它无法暴露漂移。
 - `Dispatcher.Enqueue` 伪造 `context.Background()`，在入队读写中丢掉了创建请求的 trace 上下文——违反 ctx-form 规则的存量缺陷。
 
 ## Decision
@@ -46,7 +46,7 @@ auth 服务获得标准 metrics 端口（本地 `Metrics` 接口 + `noopMetrics`
 
 漂移门禁落在既有的 `backend-generate-check` pre-commit 钩子（backend/prek.toml）：其 `go generate ./... && git diff --exit-code` 的范围现在也覆盖仓库根的 `docs/metrics.*` 文件，其 `files` 触发条件加入了 `go.mod`/`go.sum` 以便版本升级重跑它。只选一个家是有意为之：backend 钩子已经拥有 Go 工具链调用，生成器是 backend 模块内的工具；根级钩子（仿 ansible 模板检查）会为同一命令产出的文件复制那套机制。CI 运行 `uvx prek run --all-files`，漂移经此钩子使 CI 失败。该对登记在 `.hdsh/pairing.manifest.json` 的 `generated` 列表（英文源免除语言切换行以保持与生成器输出字节一致；中文对侧仍回链），工具自行以计算的 git blob 哈希写出 `.i18n.yaml` 记录——与 `hdsh pairing record` 的输出字节一致。
 
-[observability.md](../../../../specs/backend/observability.zh.md) 的手工表替换为指向生成文档的指针（一个事实一个家）；spec 保留属于规则的内容——命名风格、无属性缓存/清除计数器、首个数据点告诫——其运行时行现在指向生成文档与本记录。
+[observability.md](../../../../docs/observability.zh.md) 的手工表替换为指向生成文档的指针（一个事实一个家）；spec 保留属于规则的内容——命名风格、无属性缓存/清除计数器、首个数据点告诫——其运行时行现在指向生成文档与本记录。
 
 ### Enqueue 的 ctx 贯通
 

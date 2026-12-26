@@ -10,7 +10,7 @@ Status: implemented
 
 ## Decision
 
-`frontend/next.config.ts` 无条件钉住 `output: "export"`：构建产出 `frontend/out/` 下的纯静态文件，由 Caddy 服务。仅在开发期（`NODE_ENV !== "production"`），一个 `rewrites()` 块把 `/api/v1` 与 `/swagger` 代理到 `BACKEND_URL`（默认 `http://127.0.0.1:7330`），让 dev server 与本地后端对话；该块只在 dev 挂上，因为在静态导出下仅 `rewrites` 键的存在就会触发一条构建警告。前端永远不会获得 `middleware.ts` 或 `proxy.ts` —— 静态导出跑不了它们。i18n 是纯客户端的 next-intl；OAuth 以同页重定向完成；客户端路由守卫只是 UX，安全由后端强制（见 `specs/frontend/routes.md`）。
+`frontend/next.config.ts` 无条件钉住 `output: "export"`：构建产出 `frontend/out/` 下的纯静态文件，由 Caddy 服务。仅在开发期（`NODE_ENV !== "production"`），一个 `rewrites()` 块把 `/api/v1` 与 `/swagger` 代理到 `BACKEND_URL`（默认 `http://127.0.0.1:7330`），让 dev server 与本地后端对话；该块只在 dev 挂上，因为在静态导出下仅 `rewrites` 键的存在就会触发一条构建警告。前端永远不会获得 `middleware.ts` 或 `proxy.ts` —— 静态导出跑不了它们。i18n 是纯客户端的 next-intl；OAuth 以同页重定向完成；客户端路由守卫只是 UX，安全由后端强制（见 `docs/frontend.md`）。
 
 ## Alternatives considered
 

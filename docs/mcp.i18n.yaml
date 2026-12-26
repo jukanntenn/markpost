@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record docs/mcp.md
-mcp.md: 8468d0694a1f76f4e1d8db000cb0ff3b792e297f
-mcp.zh.md: 75bea433d048a8eed66a409bf3fe038255baece9
+mcp.md: f00c920c327e2d52a87fad7b233aabe6befa549f
+mcp.zh.md: 18015713801bfe766a82d5eed5a5f49cb22b6085

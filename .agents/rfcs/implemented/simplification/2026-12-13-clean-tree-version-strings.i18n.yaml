@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/simplification/2026-12-13-clean-tree-version-strings.md
-2026-12-13-clean-tree-version-strings.md: 7611f6b89bb70c3bbfa9560c58092e159cf51631
-2026-12-13-clean-tree-version-strings.zh.md: 804b9ef2c6b85474827adba4e1a903ac6c750d9f
+2026-12-13-clean-tree-version-strings.md: bd12e923bafdfc9dbe265ebd27c5bb816411e563
+2026-12-13-clean-tree-version-strings.zh.md: bcd4c7ba44a80af588916c94421986358f1925ea

@@ -24,7 +24,7 @@ markpost 曾以直推 `main` 的方式交付：历史里一个 pull request 都�
 
 **会话恢复协议。** 门禁是异步的，因此每个 agent 会话以 triage 开场：枚举机器账号的开放 pull request 及其官方栈；对每一个，若 review 决定为 approved、checks 全绿、无未决变更，则门禁已过——合并该栈并推进下一阶段（RFC 栈合并意味着实施开始；实施栈合并意味着清理与关闭）；若 review 带回反馈，走响应循环；若无在途工作，认领下一个 `Ready` issue。会话由人类明确请求启动；执行同一协议的定时轮询是指名的后续项，仅在手动轮次证明稳定后加入。
 
-**交付物与证据。** 每个实施层交付代码、测试与其变更触及的文档——新 spec 页在同一 pull request 里加 `specs/index.md` 行。pull request body 写明引用、Ask-first 项与证据：跑过的命令及结果、对照 issue 验收条件的映射、UI 变更附 Playwright 截图。动画交互证据推迟到[浏览器 GIF 提案](../../proposed/testing/2026-08-22-browser-gif-evidence-chain.zh.md)；当前验收由截图承载。
+**交付物与证据。** 每个实施层交付代码、测试与其变更触及的文档——新 spec 页在同一 pull request 里加 `docs/README.md` 行。pull request body 写明引用、Ask-first 项与证据：跑过的命令及结果、对照 issue 验收条件的映射、UI 变更附 Playwright 截图。动画交互证据推迟到[浏览器 GIF 提案](../../proposed/testing/2026-08-22-browser-gif-evidence-chain.zh.md)；当前验收由截图承载。
 
 **反馈传播。** 每条 review 评论先对照代码核实再行动——指出正确症状的 review 也可能诊错病因。接受的修复落在引入问题的层上，以 merge-forward 向上传播，此为默认，因为它不重写已 review 的历史、approvals 保持有效；rebase 路径保留为刻意之选，lease 保护、事后全面重审。每个修复独立成 commit，绝不 amend 已 review 的工作；回复写进原 review 线程并注明携带修复的 commit。
 

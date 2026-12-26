@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record docs/mcp-server.md
+mcp-server.md: a4ef18e3fc320e486951ec62f8ca7cb4e7b0e72a
+mcp-server.zh.md: 60ebf389192d5a5326abb952a338d7536135cc9f

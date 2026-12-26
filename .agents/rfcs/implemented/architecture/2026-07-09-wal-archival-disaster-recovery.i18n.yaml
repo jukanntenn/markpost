@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-07-09-wal-archival-disaster-recovery.md
-2026-07-09-wal-archival-disaster-recovery.md: 331487a1e23552c5c0eda83fa5e4ccd6168171b2
-2026-07-09-wal-archival-disaster-recovery.zh.md: d1042b586a1d54ae1f7a05012e164a467d362e41
+2026-07-09-wal-archival-disaster-recovery.md: 942133c7cf4e794b240122d55d20e4f9c8f8f0b9
+2026-07-09-wal-archival-disaster-recovery.zh.md: 469687bef77eff3b4120ac7f38cec6a6d7934b44

@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/feature/2026-08-31-per-user-history-retention-policy.md
-2026-08-31-per-user-history-retention-policy.md: 6c8e48d1e5c50871ab94052c0e6438a42e3f2660
-2026-08-31-per-user-history-retention-policy.zh.md: 774c792e6c3701fd7fe9dfb9bd3b2dfb36504bc7
+2026-08-31-per-user-history-retention-policy.md: f908c951f448476cb3d805496b3c7c72227f35f0
+2026-08-31-per-user-history-retention-policy.zh.md: fce91e6959f3cdaa6bec8507393213aec6ac4b78

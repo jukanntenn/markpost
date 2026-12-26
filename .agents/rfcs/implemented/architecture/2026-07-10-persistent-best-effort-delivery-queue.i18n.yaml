@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-07-10-persistent-best-effort-delivery-queue.md
-2026-07-10-persistent-best-effort-delivery-queue.md: b78ff5df740b5a82ddbb7b3e76289ecd8d0f3d77
-2026-07-10-persistent-best-effort-delivery-queue.zh.md: 831142f4c835866fa75e33e14c412b3e8ce39b1c
+2026-07-10-persistent-best-effort-delivery-queue.md: 1802a0399497739ab794d48506eacff849e15251
+2026-07-10-persistent-best-effort-delivery-queue.zh.md: 82f6b61dc968a47c59382369b3055163f6b210a2

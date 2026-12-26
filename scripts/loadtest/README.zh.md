@@ -2,7 +2,7 @@
 
 [English](README.md) | 中文
 
-markpost 的端到端 HTTP 负载测试。针对 2c/2g/3Mbps 的容量研究（甜点位 / 硬上限）见 [CAPACITY_REPORT.md](CAPACITY_REPORT.md) 与 [`capacity/`](capacity/README.zh.md)；下文场景是按机制划分的回归套件。设计针对 [`specs/backend/caching.md`](../../specs/backend/caching.zh.md) 中的真实生产架构：源站位于 **Cloudflare CDN** 之后，几乎不会收到朴素的重复 GET（边缘节点已吸收这类请求）。到达源站的是 (a) **冷未命中**——某个边缘节点第一次渲染某 QID——以及 (b) **CDN 再验证**——`s-maxage`（1h）到期后携带上次 ETag 的条件 GET，源站从渲染缓存回答无响应体的 `304`。
+markpost 的端到端 HTTP 负载测试。针对 2c/2g/3Mbps 的容量研究（甜点位 / 硬上限）见 [CAPACITY_REPORT.md](CAPACITY_REPORT.md) 与 [`capacity/`](capacity/README.zh.md)；下文场景是按机制划分的回归套件。设计针对 [`docs/caching.md`](../../docs/caching.zh.md) 中的真实生产架构：源站位于 **Cloudflare CDN** 之后，几乎不会收到朴素的重复 GET（边缘节点已吸收这类请求）。到达源站的是 (a) **冷未命中**——某个边缘节点第一次渲染某 QID——以及 (b) **CDN 再验证**——`s-maxage`（1h）到期后携带上次 ETag 的条件 GET，源站从渲染缓存回答无响应体的 `304`。
 
 这些场景通过切换 `If-None-Match` 头在**没有真实 CDN** 的情况下复现该请求形态，因此测得的延迟反映 2 核 / 3 Mbps 源站必须实际承载的负载。
 

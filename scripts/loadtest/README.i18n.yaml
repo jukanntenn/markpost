@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record scripts/loadtest/README.md
-README.md: e99130cef5398cb8b4f5f264f1dbbc4854cd19ca
-README.zh.md: 52838c1e0c5648fb1cdc90c35b5b549c9d282754
+README.md: 15a6a02b433047f0814bfb1a1d11e6f72db41a13
+README.zh.md: 7b9cf26a855ab5cfa3cdf86e95f5296419730b65

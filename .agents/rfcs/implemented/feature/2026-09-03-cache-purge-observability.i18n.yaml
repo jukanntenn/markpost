@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/feature/2026-09-03-cache-purge-observability.md
-2026-09-03-cache-purge-observability.md: 377e9584abd9dde93219a4ef28bd847729843dcc
-2026-09-03-cache-purge-observability.zh.md: ef19ecf26590b51e74eeda09d8ce8c44a169a8cd
+2026-09-03-cache-purge-observability.md: 63b8e576d29e52039962a204564d8638a4ad1fc6
+2026-09-03-cache-purge-observability.zh.md: 98850f23edc4680c6fdccec212fb05ce441b171d

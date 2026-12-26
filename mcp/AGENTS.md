@@ -1,6 +1,6 @@
 # AGENTS.md — mcp
 
-`markpost-mcp`, the standalone MCP server wrapping the markpost REST API for AI agents. Design: [specs/mcp/mcp-server.md](../specs/mcp/mcp-server.md); golden reference `github/github-mcp-server` (clone under `.local/contexts`). Repo-wide orders live in the [root AGENTS.md](../AGENTS.md); this file adds this tree's own.
+`markpost-mcp`, the standalone MCP server wrapping the markpost REST API for AI agents. Design: [docs/mcp-server.md](../docs/mcp-server.md); golden reference `github/github-mcp-server` (clone under `.local/contexts`). Repo-wide orders live in the [root AGENTS.md](../AGENTS.md); this file adds this tree's own.
 
 - Independent Go module (`github.com/jukanntenn/markpost/mcp`): run Go commands from `mcp/`; it never imports `backend/` — the REST API is the only contract, mirrored in `internal/markpost`
 - `go test ./... && go test --tags e2e ./e2e` — unit + e2e (e2e needs docker: postgres testcontainer, builds the real backend from `../backend`; `TESTCONTAINERS_SKIP=1` to skip)

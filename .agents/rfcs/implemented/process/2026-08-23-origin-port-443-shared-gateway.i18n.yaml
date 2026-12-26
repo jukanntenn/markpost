@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/process/2026-08-23-origin-port-443-shared-gateway.md
-2026-08-23-origin-port-443-shared-gateway.md: f0c4134288e76e6b7cee76c55aaa11bf39f1cd71
-2026-08-23-origin-port-443-shared-gateway.zh.md: a9ac978732a95306b70489579a58bb8fe9a123cb
+2026-08-23-origin-port-443-shared-gateway.md: 054e10ec88c73dc9c87a4144b5bda37ffa86eee1
+2026-08-23-origin-port-443-shared-gateway.zh.md: a5e3aa64233b2ad69836cdf3ccde2350b99c0386

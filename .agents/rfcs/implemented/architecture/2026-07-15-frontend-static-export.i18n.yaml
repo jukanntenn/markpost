@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-07-15-frontend-static-export.md
-2026-07-15-frontend-static-export.md: eb3c9557c59d1fd02ccd526bc8d689f7c66a346a
-2026-07-15-frontend-static-export.zh.md: 52738970fef1f30150eb0040982ddc4d8c323e52
+2026-07-15-frontend-static-export.md: 53ae547d6ebbd57e3403d4ebc73867f90477ccb3
+2026-07-15-frontend-static-export.zh.md: e4c4c8e2fa07edba8df3a087d6376a6ae5023f1d

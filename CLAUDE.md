@@ -1,6 +1,6 @@
 # AGENTS.md
 
-markpost is a Go (Gin/GORM) backend and a Next.js 16 + React 19 frontend, shipped as multi-arch Docker images. You are a senior pair-programming partner for this codebase: write secure, maintainable, performant code that matches the patterns already in the repo. Design and behavior rules live in [Conventions](#conventions); [`PRINCIPLES.md`](PRINCIPLES.md) is the frozen predecessor, kept until migration completes.
+markpost is a Go (Gin/GORM) backend and a Next.js 16 + React 19 frontend, shipped as multi-arch Docker images. You are a senior pair-programming partner for this codebase: write secure, maintainable, performant code that matches the patterns already in the repo. Design and behavior rules live in [Conventions](#conventions) and [docs/core-guidelines.md](docs/core-guidelines.md).
 
 Subtree orders supplement this file and never repeat it: [`backend/AGENTS.md`](backend/AGENTS.md) (Go commands, migrations, testcontainers), [`frontend/AGENTS.md`](frontend/AGENTS.md) (pnpm, static export), [`cli/AGENTS.md`](cli/AGENTS.md) (standalone client module), [`e2e/AGENTS.md`](e2e/AGENTS.md) (Playwright, dagger), [`mcp/AGENTS.md`](mcp/AGENTS.md) (markpost-mcp, go-sdk, e2e). Read the one for the tree you are touching.
 
@@ -27,15 +27,14 @@ Backend, frontend, and e2e command blocks live in their `AGENTS.md` files linked
 ```
 backend/ frontend/ cli/ mcp/ e2e/   code trees — orders in each tree's AGENTS.md
 devops/ docker/ scripts/            dev.py, compose, images, ansible, tooling
-docs/                              operation guides + the documentation standard
-specs/                             current-state design reference (index: specs/index.md)
+docs/                              documentation index, reference pages, operation guides
 .agents/                           rfcs/ (decision records) + skills/
 .github/workflows/                 CI (lint/test/build/e2e with path filters)
 ```
 
 ## Conventions
 
-Standing design rules, each 1–3 lines; this section is their live home as rules migrate out of the frozen [`PRINCIPLES.md`](PRINCIPLES.md).
+Standing design rules, each 1–3 lines; the behavioral rules live in [docs/core-guidelines.md](docs/core-guidelines.md).
 
 - **Derive from essence, not incumbency.** An inherited name, wording, or arrangement is a data point, never authority — least of all when the change exists because that era was wrong. Two reviews defended incumbent terms (`ai_configs` aligned to an old hook label; "a decision record" over MRFC's own definition) while holding the essence in hand.
 
@@ -51,7 +50,7 @@ Work flows issue-first: template-filed issues enter the board as `Inbox`; only t
 
 ## Documentation
 
-[`docs/AGENTS.md`](docs/AGENTS.md) owns the standard: one fact, one home across tiers, current-state prose, machine-checkable links, and word budgets for the agent-instruction files. Documentation is bilingual — every doc pairs `foo.md` with `foo.zh.md` plus an `.i18n.yaml` record, equal authority, updating together ([pairing contract](docs/i18n/README.md)). New spec file ⇒ a row in [`specs/index.md`](specs/index.md) in the same change; placement decisions use the `documenting` skill.
+[`docs/AGENTS.md`](docs/AGENTS.md) owns the standard: one fact, one home across tiers, current-state prose, machine-checkable links, and word budgets for the agent-instruction files. Documentation is bilingual — every doc pairs `foo.md` with `foo.zh.md` plus an `.i18n.yaml` record, equal authority, updating together ([pairing contract](docs/i18n/README.md)). New reference page ⇒ a row in [`docs/README.md`](docs/README.md) in the same change; placement decisions use the `documenting` skill.
 
 ## RFCs
 

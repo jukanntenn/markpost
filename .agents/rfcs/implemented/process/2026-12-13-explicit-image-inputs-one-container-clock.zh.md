@@ -13,7 +13,7 @@ Status: implemented
 - **版本串曾默认了一个"构建种类"的词。** 二进制版本（`-X main.version`，由 `/api/v1/version` 上报，被每次部署检查比对）来自 `VERSION` 构建参数，其默认值为 `dev`。`dev` 读起来像一张开发镜像，于是没人命名的镜像一眼看去像个正经构建。两个 compose 文件直接构建镜像且不传版本，这些镜像上报的就是这个词。
 - **抓取的产物未经校验。** s6-overlay 压缩包经 `curl`/`ADD` 到达后直接解包；Caddy 的发布二进制经管道流进 `tar`。上游为两者都发布校验和，一个都没用上。pnpm 经 corepack 到达，而 Node 从 v25 起不再分发 corepack。
 - **镜像曾重新生成仓库已提交的产物。** `RUN go generate ./...` 在构建内重跑各生成器，而 prek 钩子 `backend-generate-check` 已在每次提交与 CI 中运行同一命令，任何 diff 都判失败。镜像内的运行不构成检查：它静默修复漂移的树，于是镜像可能装进没有任何提交见过的产物。指标文档生成器落到 `backend/tools/` 之后——那是 `.dockerignore` 挡在上下文之外的路径——这次运行直接让构建失败（`stat /app/tools/metricsdoc: directory not found`）。
-- **容器曾自带一个时区。** `MARKPOST_TIMEZONE` 经初始化钩子里的软链设定容器 OS 时区；`[db].timezone`（[DSN 契约](../../../../specs/backend/dsn.zh.md)）设定应用时钟：进程 `time.Local`、Postgres 会话时区、GORM 的 `NowFunc`。两者之间没有连接；quick-start compose 从不转发 `MARKPOST_TIMEZONE`，ansible compose 模板两者都不传，于是没有任何部署路径能把两半设为同一个非 UTC 时区。OS 时区不承担正确性——所有时间列都是 `timestamptz`，前端按浏览器时区渲染——它全部的作用只是 Caddy 与 s6 日志时间戳上的偏移。两者之下还藏着第三个环境源：DSN 自带 `timezone=` 时 `injectTimezone` 变成空操作，配置时区被静默旁路。
+- **容器曾自带一个时区。** `MARKPOST_TIMEZONE` 经初始化钩子里的软链设定容器 OS 时区；`[db].timezone`（[DSN 契约](../../../../docs/database.zh.md)）设定应用时钟：进程 `time.Local`、Postgres 会话时区、GORM 的 `NowFunc`。两者之间没有连接；quick-start compose 从不转发 `MARKPOST_TIMEZONE`，ansible compose 模板两者都不传，于是没有任何部署路径能把两半设为同一个非 UTC 时区。OS 时区不承担正确性——所有时间列都是 `timestamptz`，前端按浏览器时区渲染——它全部的作用只是 Caddy 与 s6 日志时间戳上的偏移。两者之下还藏着第三个环境源：DSN 自带 `timezone=` 时 `injectTimezone` 变成空操作，配置时区被静默旁路。
 
 ## 决策
 

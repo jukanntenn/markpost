@@ -10,7 +10,7 @@ markpost 的保留策略是一刀切的：`[post] retention_days`（默认 7，0
 
 ## Decision
 
-一个按用户的保留策略同时驱动 **`posts` 与 `delivery_history`**，保住「投递历史活得不超过文章自身寿命」的既有不变量（[delivery scheduler 规格](../../../../specs/backend/delivery-scheduler.zh.md)）。
+一个按用户的保留策略同时驱动 **`posts` 与 `delivery_history`**，保住「投递历史活得不超过文章自身寿命」的既有不变量（[delivery scheduler 规格](../../../../docs/delivery.zh.md)）。
 
 **数据模型 —— `users.retention_days INT NULL`**（迁移 `000010_user_retention`）。用一列，理由与当年把 `vip` 放上 `users` 相同（[VIP 标记 MRFC](2026-08-23-user-vip-flag.zh.md)）：
 

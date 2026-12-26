@@ -30,7 +30,7 @@ The design record is [the agent-driven development loop RFC](../../rfcs/implemen
 1. Write the board's `In progress` once at implementation start (`gh project item-edit` on the issue) — lower implementation layers carry no closing reference, so the lifecycle workflow cannot see the start.
 2. Decompose implementation from the merged RFCs; order layers by dependency; **only the top layer carries `Fixes #N`**.
 3. The layer that makes an RFC decision real — usually the top — moves that pair from `proposed/` to `implemented/` and rewrites it into the present tense in the same change.
-4. Each layer delivers code, tests, and affected documentation (a new spec page adds its `specs/index.md` row); the PR body carries references, the Ask-first items, and evidence: commands with outcomes, Playwright screenshots for UI changes, and a mapping against the issue's acceptance conditions. Local checks first (prek, focused tests); CI owns the exhaustive matrix.
+4. Each layer delivers code, tests, and affected documentation (a new reference page adds its `docs/README.md` row); the PR body carries references, the Ask-first items, and evidence: commands with outcomes, Playwright screenshots for UI changes, and a mapping against the issue's acceptance conditions. Local checks first (prek, focused tests); CI owns the exhaustive matrix.
 5. Pre-review, request human review on all layers, end the session.
 
 ## Stopping rules

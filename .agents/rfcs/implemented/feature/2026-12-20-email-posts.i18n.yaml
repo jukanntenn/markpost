@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/feature/2026-12-20-email-posts.md
-2026-12-20-email-posts.md: 97889bf8fbe527b9d0e1560c60fc0eab3f20a216
-2026-12-20-email-posts.zh.md: b47449f4ca93d73297f855465d0e3dfc221c8184
+2026-12-20-email-posts.md: c8b325a2eef49abd45e3a2860b15247302f4155c
+2026-12-20-email-posts.zh.md: f2420557ea51c316455bd2ca02a14cb0cefc339b

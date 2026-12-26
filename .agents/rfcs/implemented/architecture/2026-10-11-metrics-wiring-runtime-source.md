@@ -11,7 +11,7 @@ The metrics surface had a declared-but-unwired hole and a hand-rolled legacy:
 - `markpost.auth.login_success_total` / `login_failure_total` / `token_refresh_total` were declared in `internal/observability/metrics.go` but no code ever incremented them — the auth service had no metrics port at all.
 - Go runtime metrics came from a hand-rolled block (`registerRuntimeMetrics`): four `process.runtime.go.*` gauges sampled by a `runtime.ReadMemStats` callback. ReadMemStats is a stop-the-world-adjacent call the OTel project deliberately avoids; the instrument names followed no convention; and the sampling missed everything the modern `runtime/metrics` API exposes (memory limit, GC goal, processor limit).
 - Delivery latency was unobservable: the queue is enqueue-then-scan (attempt rows claimed by a ticker), so no request duration span ever covers the enqueue→dispatch gap, and retries stretch that gap to 36 minutes.
-- The metric inventory was a hand-maintained table in [observability.md](../../../../specs/backend/observability.md) with no mechanism tying it to the code — the three dead auth counters proved it could not flag drift.
+- The metric inventory was a hand-maintained table in [observability.md](../../../../docs/observability.md) with no mechanism tying it to the code — the three dead auth counters proved it could not flag drift.
 - `Dispatcher.Enqueue` fabricated `context.Background()`, dropping the creating request's trace context on the enqueue reads/writes — a standing violation of the ctx-form rule.
 
 ## Decision
@@ -46,7 +46,7 @@ A `Float64Histogram`, unit **`s`** (the OTel semantic-conventions duration unit,
 
 The drift gate lives in the existing `backend-generate-check` pre-commit hook (backend/prek.toml): its `go generate ./... && git diff --exit-code` scope now also covers the repo-root `docs/metrics.*` files, and its `files` trigger gained `go.mod`/`go.sum` so version bumps re-run it. One home was picked deliberately: the backend hook already owns the Go toolchain invocation and the generator is a backend module tool; a root-level hook (mirroring the ansible-templates check) would duplicate that machinery for files the same command produces. CI runs `uvx prek run --all-files`, so drift fails CI through this hook. The pair is registered in `.hdsh/pairing.manifest.json`'s `generated` list (English source exempt from the language-switcher line so it stays byte-identical to generator output; the zh counterpart still links back), and the tool writes the `.i18n.yaml` record itself with computed git blob hashes — byte-identical to `hdsh pairing record` output.
 
-The hand-maintained table in [observability.md](../../../../specs/backend/observability.md) is replaced by a pointer to the generated doc (one fact, one home); the spec keeps the rules that are rules — naming style, attribute-free cache/purge counters, the first-data-point caveat — and its runtime row now points at the generated doc and this record.
+The hand-maintained table in [observability.md](../../../../docs/observability.md) is replaced by a pointer to the generated doc (one fact, one home); the spec keeps the rules that are rules — naming style, attribute-free cache/purge counters, the first-data-point caveat — and its runtime row now points at the generated doc and this record.
 
 ### Enqueue ctx threading
 

@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/architecture/2026-07-26-postgresql-only.md
-2026-07-26-postgresql-only.md: 0aee99ee6e0a24846fad02e6c451180162ac373c
-2026-07-26-postgresql-only.zh.md: b1f6577043f938a86a18265c465c6d1ac4f1d42d
+2026-07-26-postgresql-only.md: 341b0d52a9e72818688365ea5b0b1f7fb036306c
+2026-07-26-postgresql-only.zh.md: 47c6e9ef3d931c3444451946cb90708d9a5624f8

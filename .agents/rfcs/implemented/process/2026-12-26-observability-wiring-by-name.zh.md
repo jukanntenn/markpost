@@ -37,6 +37,9 @@ kuma 的管理 API 就是它的 socket.io 事件集；这次重配走的就是�
 - Healthchecks 列出七个检查；经 `https://hc.lan.bytehome.fun/ping/<key>/…` 对 `markpost-dev-retention` 发 `/start` 与成功 ping 均返回 200。
 - 拍与行一致：staging 首页在暂停的分组下被改过存储行之后，有一整天仍在探已退役的域名，自监控重载起每一拍都是 200；实例重启过一次，此后日志里不再有标签错误。
 - 各容器都信任通配证书：从三台主机的 markpost 与 postgres 容器发起的对 `hc.lan.bytehome.fun` 的 HTTPS 请求都成功，production 的经 mesh。
+- 三个环境都带着这套接线在跑：dev 是从本分支构建、经 dev 镜像仓库拉取的 `v0.2.0-rc.8-12-g78d1a7b`，staging 与 production 是 `0.2.0-rc.8`。每台主机上渲染出的 `config.toml` 与 compose 文件写的都是 `otlp.lan`、`hc.lan` 与 `uptime-kuma.lan`；应用日志以 `recurring jobs started` 开场，带 `heartbeat_kuma=true` 与 `retention_healthchecks=true`；库里 `markpost-dev`、`markpost-staging` 与 `markpost` 的 `go.goroutine.count` 样本都不到一分钟新，production 的遥测断流规则由此回到 Normal；每个看板的环境选择器里都有 dev、staging 与 production。
+- kuma 的三个分组读出来都是「All children up and running」：自 2026-12-25 起一直 Down 的 production 心跳在发布后一分钟收到第一拍，dev 被接受的第一拍没有发出通知。在 production 上，这次发布退役了宿主机的 cron 条目、它们的脚本与心跳 supervisor 程序；归档容器里的 crond 承载着两个备份任务。
+- Healthchecks 的每个检查背后都有一次运行：dev、staging 与 production 在 04:15 UTC 的保留清扫经域名关闭了各自的检查；staging 与 production 上各手动跑了一次两个备份任务——这是它们在归档容器里的第一次——同样如此，最新的一份 production 备份是 `20261201-204514F_20261226-041536I`。
 
 ## 考虑过的替代方案
 

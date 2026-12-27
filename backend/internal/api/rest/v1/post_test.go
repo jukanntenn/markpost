@@ -259,7 +259,7 @@ func TestRenderPost_CacheHeadersAnd304(t *testing.T) {
 		if w.Code != http.StatusOK {
 			t.Fatalf("expected 200, got %d", w.Code)
 		}
-		want := "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"
+		want := "default-src 'none'; style-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'"
 		if got := w.Header().Get("Content-Security-Policy"); got != want {
 			t.Errorf("Content-Security-Policy = %q, want %q", got, want)
 		}

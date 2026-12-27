@@ -1,16 +1,33 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>{{.Subject}}</title>
+    <title>{{.Subject}} | Markpost</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/markpost.{{.IconHash}}.svg"
+    />
     <link rel="stylesheet" href="/static/post.{{.CSSHash}}.css" />
     <script src="/static/email.{{.JSHash}}.js" defer></script>
   </head>
   <body>
     <main class="page">
       <article class="container email">
+        <header class="brand-bar">
+          <a class="brand" href="{{.SiteURL}}">
+            <img
+              class="brand-mark"
+              src="/static/markpost.{{.IconHash}}.svg"
+              alt=""
+              width="24"
+              height="24"
+            />
+            <span class="brand-name">Markpost</span>
+          </a>
+        </header>
         <header class="email-header">
           <div class="email-sender">
             <span class="email-avatar" aria-hidden="true">{{.Avatar}}</span>
@@ -42,28 +59,22 @@
               <dd>{{.MessageID}}</dd>
               {{end}}
             </dl>
+            <a class="email-raw" href="/{{.QID}}?format=raw"
+              >Raw message (.eml)</a
+            >
           </details>
           <h1 class="post-title email-subject">{{.Subject}}</h1>
         </header>
-        <iframe
-          class="email-frame"
-          title="Email content"
-          sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
-          srcdoc="{{.Document}}"
-        ></iframe>
-        {{if .Attachments}}
-        <ul class="email-attachments">
-          {{range .Attachments}}
-          <li>
-            <span class="email-attachment-name">{{.Name}}</span>
-            <span class="email-attachment-size">{{.SizeText}}</span>
-          </li>
-          {{end}}
-        </ul>
-        {{end}}
+        <div class="email-paper">
+          <iframe
+            class="email-frame"
+            title="Email content"
+            sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+            srcdoc="{{.Document}}"
+          ></iframe>
+        </div>
         <footer class="post-footer">
-          <a href="/{{.QID}}?format=raw">Raw message (.eml)</a>
-          <a href="/dashboard">Powered by Markpost</a>
+          <p>Powered by <a href="{{.SiteURL}}">Markpost</a></p>
         </footer>
       </article>
     </main>

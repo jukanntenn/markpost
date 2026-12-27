@@ -1,16 +1,19 @@
+/* Ember Studio — frontend/src/app/globals.css is its source: warm neutrals,
+   terracotta for what is interactive, a 4px grid, 12px cards. Both post pages
+   are set in these tokens; each lays out its own content. */
 :root {
-  --bg: #f6f7f9;
-  --paper: #ffffff;
-  --text: #0f172a;
-  --muted: #475569;
-  --border: #e5e7eb;
-  --link: #2563eb;
-  --link-hover: #1d4ed8;
-  --code-bg: #f1f5f9;
-  --pre-bg: #f8fafc;
-  --pre-text: #0f172a;
-  --shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
-  --radius: 16px;
+  --bg: #fafaf9;
+  --paper: #f5f5f4;
+  --raised: #e7e5e4;
+  --text: #1c1917;
+  --muted: #78716c;
+  --border: #d6d3d1;
+  --brand: #c2410c;
+  --link: #c2410c;
+  --link-hover: #9a3412;
+  --pre-text: #1c1917;
+  --radius: 12px;
+  --radius-sm: 8px;
 }
 
 * {
@@ -37,32 +40,115 @@ body {
 
 .page {
   min-height: 100vh;
-  padding: clamp(20px, 4vw, 56px) 16px;
+  padding: 24px 16px;
   display: flex;
+  /* The card is as tall as its post, not as the viewport. */
+  align-items: flex-start;
   justify-content: center;
 }
 
 .container {
-  --container-pad-y: clamp(22px, 4vw, 48px);
-  --container-pad-x: clamp(22px, 4vw, 48px);
+  --container-pad: 20px 16px;
   width: min(80ch, 100%);
   background: var(--paper);
   border: 1px solid var(--border);
   border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  padding: var(--container-pad-y) var(--container-pad-x);
+  padding: var(--container-pad);
   overflow-wrap: anywhere;
 }
 
+@media (min-width: 768px) {
+  .page {
+    padding: 48px 24px;
+  }
+
+  .container {
+    --container-pad: 32px;
+  }
+}
+
+@media (max-width: 480px) {
+  .page {
+    padding: 0;
+  }
+
+  .container {
+    border-left: 0;
+    border-right: 0;
+    border-radius: 0;
+  }
+}
+
+/* The shell both pages share: the brand lockup, and the signature. */
+.brand-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+
+.brand:hover {
+  color: var(--brand);
+}
+
+.brand-mark {
+  display: block;
+  width: 24px;
+  height: 24px;
+}
+
+.post-footer {
+  margin-top: 24px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+  text-align: center;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--muted);
+}
+
+.post-footer p {
+  margin: 0;
+}
+
+.post-footer p + p {
+  margin-top: 4px;
+}
+
+.post-footer a {
+  color: var(--link);
+  text-decoration: none;
+}
+
+.post-footer a:hover {
+  color: var(--link-hover);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
+/* Markdown posts (templates/post.html) */
 .post-header {
-  padding-bottom: 18px;
+  padding-bottom: 16px;
   border-bottom: 1px solid var(--border);
-  margin-bottom: 28px;
+  margin-bottom: 24px;
 }
 
 .post-title {
   margin: 0;
-  font-size: clamp(28px, 3.2vw, 40px);
+  font-size: clamp(1.375rem, 2vw + 0.875rem, 2.25rem);
+  font-weight: 600;
   line-height: 1.2;
   letter-spacing: -0.02em;
 }
@@ -100,6 +186,7 @@ body {
 .content h5,
 .content h6 {
   margin: 2.25rem 0 0.9rem;
+  font-weight: 600;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
@@ -136,8 +223,8 @@ body {
   padding: 0.85rem 1rem;
   color: var(--muted);
   border-left: 3px solid var(--border);
-  background: #f8fafc;
-  border-radius: 10px;
+  background: var(--raised);
+  border-radius: var(--radius-sm);
 }
 
 .content code {
@@ -145,9 +232,9 @@ body {
     ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono",
     "Courier New", monospace;
   font-size: 0.92em;
-  background: var(--code-bg);
+  background: var(--raised);
   border: 1px solid var(--border);
-  border-radius: 6px;
+  border-radius: 4px;
   padding: 0.12em 0.35em;
   overflow-wrap: anywhere;
 }
@@ -155,9 +242,9 @@ body {
 .content pre {
   margin: 1.5rem 0;
   padding: 16px 18px;
-  background: var(--pre-bg);
+  background: var(--bg);
   color: var(--pre-text);
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
   overflow-x: auto;
   border: 1px solid var(--border);
 }
@@ -189,7 +276,7 @@ body {
 }
 
 .content th {
-  background: #f8fafc;
+  background: var(--raised);
   color: var(--muted);
   font-weight: 600;
 }
@@ -199,7 +286,7 @@ body {
   height: auto;
   display: block;
   margin: 1.5rem auto;
-  border-radius: 12px;
+  border-radius: var(--radius-sm);
 }
 
 .content hr {
@@ -208,97 +295,27 @@ body {
   margin: 2.25rem 0;
 }
 
-@media (max-width: 768px) {
-  body {
-    font-size: 16px;
-  }
-
-  .page {
-    padding: 20px 14px;
-  }
-
-  .container {
-    border-radius: 14px;
-    --container-pad-y: 22px;
-    --container-pad-x: 18px;
-  }
-}
-
-@media (min-width: 1200px) {
-  .container {
-    width: min(94ch, 100%);
-  }
-}
-
-@media (max-width: 480px) {
-  .container {
-    border-radius: 12px;
-    --container-pad-y: 20px;
-    --container-pad-x: 16px;
-  }
-  .email-sender {
-    flex-wrap: wrap;
-  }
-  .email-date {
-    width: 100%;
-    padding-left: 52px;
-  }
-}
-
-:focus-visible {
-  outline: 2px solid rgba(37, 99, 235, 0.6);
-  outline-offset: 3px;
-  border-radius: 6px;
-}
-
-::selection {
-  background: rgba(37, 99, 235, 0.18);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * {
-    scroll-behavior: auto;
-  }
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg: #0b1220;
-    --paper: #0f172a;
-    --text: #e5e7eb;
-    --muted: #a1a1aa;
-    --border: rgba(148, 163, 184, 0.22);
-    --link: #93c5fd;
-    --link-hover: #bfdbfe;
-    --code-bg: rgba(148, 163, 184, 0.14);
-    --pre-bg: #020617;
-    --pre-text: #e2e8f0;
-    --shadow: 0 0 0 rgba(0, 0, 0, 0);
-  }
-
-  .content blockquote {
-    background: rgba(148, 163, 184, 0.08);
-    border-left-color: rgba(148, 163, 184, 0.35);
-  }
-
-  .content th {
-    background: rgba(148, 163, 184, 0.08);
-  }
-}
-
-/* Email posts (templates/email.html) */
+/* Email posts (templates/email.html) lie in the card of every post and add
+   no box of their own: the frame's document paints the card's surface, so
+   the message reads as lying on the card. */
 .container.email {
-  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.5;
+  /* As wide as the Markdown card: 80ch of the page's 18px, in this page's
+     16px. */
+  width: min(90ch, 100%);
 }
+
 .email-header {
-  padding-bottom: 18px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 20px;
 }
+
 .email-sender {
   display: flex;
   align-items: center;
   gap: 12px;
 }
+
 .email-avatar {
   flex: none;
   width: 40px;
@@ -307,11 +324,12 @@ body {
   display: grid;
   place-items: center;
   background: var(--text);
-  color: var(--paper);
+  color: var(--bg);
   font-size: 16px;
   font-weight: 600;
   line-height: 1;
 }
+
 .email-sender-text {
   flex: 1;
   min-width: 0;
@@ -319,114 +337,207 @@ body {
   flex-direction: column;
   line-height: 1.35;
 }
+
 .email-sender-name {
   font-weight: 600;
   overflow-wrap: anywhere;
 }
+
 .email-sender-address {
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 14px;
   overflow-wrap: anywhere;
 }
+
 .email-date {
   flex: none;
-  align-self: flex-start;
+  margin-top: 2px;
   color: var(--muted);
-  font-size: 0.8rem;
+  font-size: 14px;
   white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
+
 .email-details {
-  margin-top: 6px;
+  margin: 4px 0 0 52px;
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 14px;
   line-height: 1.5;
 }
+
 .email-details summary {
+  display: inline-block;
   cursor: pointer;
+  list-style: none;
   overflow-wrap: anywhere;
 }
-.email-details[open] summary {
-  margin-bottom: 6px;
+
+.email-details summary::-webkit-details-marker {
+  display: none;
 }
+
+.email-details summary::after {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-left: 8px;
+  border-right: 1.5px solid currentColor;
+  border-bottom: 1.5px solid currentColor;
+  vertical-align: 2px;
+  transform: rotate(45deg) translate(-1px, -1px);
+  transition: transform 0.15s;
+}
+
+.email-details[open] summary::after {
+  transform: rotate(225deg) translate(-1px, -1px);
+}
+
+.email-details summary:hover {
+  color: var(--text);
+}
+
 .email-details dl {
-  margin: 0;
+  margin: 8px 0 0;
+  padding: 12px 16px;
   display: grid;
   grid-template-columns: max-content 1fr;
-  gap: 4px 12px;
+  gap: 6px 16px;
+  background: var(--raised);
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  font-size: 14px;
 }
+
 .email-details dt {
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
+  font-size: 11px;
+  line-height: 1.5;
+  letter-spacing: 0.08em;
   text-transform: uppercase;
+  color: var(--muted);
 }
+
 .email-details dd {
   margin: 0;
   overflow-wrap: anywhere;
 }
+
 .email-subject {
-  margin-top: 18px;
+  margin-top: 20px;
+  font-size: clamp(1.125rem, 1vw + 0.75rem, 1.5rem);
+  line-height: 1.3;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
-/* The message spans the card edge to edge, in its own typography. */
+
+/* A message shown as written lies on light paper in both themes. The wrapper
+   rounds the paper where it shows against the dark card. */
+.email-paper {
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+/* The original message is kept with the headers, out of the reading line. */
+.email-raw {
+  display: inline-block;
+  margin-top: 8px;
+  font-size: 13px;
+  color: var(--muted);
+  text-decoration: none;
+}
+
+.email-raw:hover {
+  color: var(--text);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+}
+
 .email-frame {
   display: block;
-  width: calc(100% + 2 * var(--container-pad-x));
-  margin: 0 calc(-1 * var(--container-pad-x));
+  width: 100%;
   height: 70vh;
-  min-height: 320px;
   border: 0;
 }
-.email-attachments {
-  list-style: none;
-  margin: 0;
-  padding: var(--container-pad-y) var(--container-pad-x) 0;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-.email-attachments li {
-  max-width: 100%;
-  padding: 6px 12px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  background: var(--bg);
-  font-size: 0.85rem;
-  overflow-wrap: anywhere;
-}
-.email-attachment-size {
-  color: var(--muted);
-  white-space: nowrap;
-}
-.email .post-footer {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.25rem 1.5rem;
-  margin-top: 0;
-  border-top: 0;
-}
-.post-footer {
-  margin-top: 2rem;
-  padding-top: 1rem;
-  border-top: 1px solid var(--border);
-  text-align: center;
+
+@media (max-width: 480px) {
+  .email-sender {
+    flex-wrap: wrap;
+  }
+
+  /* On its own line under the sender, aligned with the text beside the
+     avatar: the line's width less the avatar's column. */
+  .email-date {
+    flex-basis: calc(100% - 52px);
+    margin: 4px 0 0 52px;
+  }
+
+  /* A phone's line is too short for a recipient list and the marker after
+     it: the list is cut with an ellipsis, and the marker sits at the line's
+     end. The list in full is one tap away. */
+  .email-details {
+    position: relative;
+  }
+
+  .email-details summary {
+    display: block;
+    padding-right: 20px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .email-details summary::after {
+    position: absolute;
+    top: 9px;
+    right: 2px;
+    margin-left: 0;
+  }
 }
 
-.post-footer a {
-  font-size: 0.85rem;
-  color: var(--muted);
-  opacity: 0.6;
-  text-decoration: none;
-  transition: opacity 0.2s;
+:focus-visible {
+  outline: 2px solid rgba(194, 65, 12, 0.6);
+  outline-offset: 3px;
+  border-radius: 4px;
 }
 
-.post-footer a:hover {
-  opacity: 1;
+::selection {
+  background: rgba(194, 65, 12, 0.18);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    scroll-behavior: auto;
+    transition: none;
+  }
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: oklch(0.155 0.004 49);
+    --paper: oklch(0.205 0.004 49);
+    --raised: oklch(1 0 0 / 0.08);
+    --text: oklch(0.985 0.001 106);
+    --muted: oklch(0.709 0.01 49);
+    --border: oklch(1 0 0 / 0.1);
+    --link: oklch(0.704 0.17 41);
+    --link-hover: oklch(0.76 0.15 41);
+    --pre-text: oklch(0.985 0.001 106);
+  }
 }
 
 @media print {
+  :root {
+    --bg: #fafaf9;
+    --paper: #fafaf9;
+    --raised: #e7e5e4;
+    --text: #1c1917;
+    --muted: #78716c;
+    --border: #d6d3d1;
+    --pre-text: #1c1917;
+  }
+
   body {
-    background: #ffffff;
+    background: #fafaf9;
     font-size: 12pt;
   }
 
@@ -437,30 +548,29 @@ body {
   .container {
     width: 100%;
     border: none;
-    box-shadow: none;
-    --container-pad-y: 0;
-    --container-pad-x: 0;
+    --container-pad: 0;
   }
+
+  .brand-bar,
+  .post-footer {
+    display: none;
+  }
+
   .email-frame {
     height: auto;
-    min-height: 0;
   }
 
   .content a {
-    color: #000000;
+    color: inherit;
   }
 
   .content pre {
-    background: #ffffff;
-    color: #000000;
-    border: 1px solid #dddddd;
+    background: none;
+    color: inherit;
+    border: 1px solid var(--border);
   }
 
   .content pre code {
-    color: #000000;
-  }
-
-  .post-footer {
-    display: none;
+    color: inherit;
   }
 }

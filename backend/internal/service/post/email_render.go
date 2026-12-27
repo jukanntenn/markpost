@@ -6,6 +6,7 @@ import (
 	"html"
 	"net/url"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,14 +43,7 @@ type RenderedEmail struct {
 	MessageID   string
 	// Document is the sanitized message, complete with its own styles, for
 	// the frame's srcdoc.
-	Document    string
-	Attachments []EmailAttachment
-}
-
-// EmailAttachment is an attachment listed under an email's body.
-type EmailAttachment struct {
-	Name string
-	Size int
+	Document string
 }
 
 // renderEmail prepares an email post's page data. The stored message is parsed
@@ -68,45 +62,61 @@ func (s *Service) renderEmail(e *post.Email) (*RenderedEmail, error) {
 	}
 	env, err := readEnvelope(e.RawMIME)
 	if err != nil {
-		r.Document = emailDocument(emailUnrenderableNotice, "")
+		r.Document = emailDocument(emailUnrenderableNotice, "", emailSheetTheme)
 		return r, nil
 	}
-	for _, a := range env.Attachments {
-		r.Attachments = append(r.Attachments, EmailAttachment{Name: a.FileName, Size: len(a.Content)})
-	}
 	if strings.TrimSpace(env.HTML) != "" {
-		body, css := s.prepareEmailHTML(env.HTML, inlineCIDIndex(env))
+		body, css, sheet := s.prepareEmailHTML(env.HTML, inlineCIDIndex(env))
 		if strings.TrimSpace(body) != "" {
-			r.Document = emailDocument(body, css)
+			r.Document = emailDocument(body, css, sheet)
 			return r, nil
 		}
 	}
 	if strings.TrimSpace(env.Text) == "" {
-		r.Document = emailDocument(emailEmptyNotice, "")
+		r.Document = emailDocument(emailEmptyNotice, "", emailSheetTheme)
 		return r, nil
 	}
 	r.Document = emailDocument(
 		`<pre class="mp-plain">`+html.EscapeString(normalizeLineBreaks(env.Text))+`</pre>`,
 		emailPlainCSS,
+		emailSheetTheme,
 	)
 	return r, nil
 }
 
+// The frame's document carries the sheet itself, ahead of the message's own
+// styles, so a message that paints its own still wins. The message is set
+// from where the header above it starts, and in the system's type, so a
+// message that names no font is not set in the browser's serif. The sheet is
+// the card the page lays the message on, in the viewer's theme — for a
+// message carried into it, one that brings the theme itself, and markpost's
+// own text — unless the message is shown as written: that one lies on light
+// paper in both themes, and in the dark theme the paper shows against the
+// card, so it is inset.
 const (
-	emailUnrenderableNotice = `<p class="mp-notice">This message could not be displayed. The original message is available below.</p>`
+	emailUnrenderableNotice = `<p class="mp-notice">This message could not be displayed. The original message is linked with the headers above.</p>`
 	emailEmptyNotice        = `<p class="mp-notice">This message has no displayable content.</p>`
-	emailPlainCSS           = `.mp-plain{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:16px;` +
-		`font:16px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif}`
-	emailNoticeCSS = `.mp-notice{margin:0;padding:16px;font:15px/1.6 system-ui,-apple-system,"Segoe UI",sans-serif;color:#57534e}`
+	emailSheetFont          = `font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif`
+	// Each colour is written twice: what a style sheet without light-dark()
+	// keeps, then the theme's pair. The backgrounds are post.css's --paper.
+	emailSheetTheme = `html{color-scheme:light dark}body{margin:0;padding:16px 0;` +
+		`background-color:#f5f5f4;background-color:light-dark(#f5f5f4,oklch(0.205 0.004 49));` +
+		`color:#1c1917;color:light-dark(#1c1917,oklch(0.985 0.001 106));` + emailSheetFont + `}`
+	emailSheetPaper = `html{color-scheme:light}body{margin:0;padding:16px 0;background-color:#f5f5f4;color:#1c1917;` +
+		emailSheetFont + `}` +
+		`@media (prefers-color-scheme:dark){body{padding:16px 20px}}`
+	emailPlainCSS  = `.mp-plain{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;font-size:15px;line-height:1.7}`
+	emailNoticeCSS = `.mp-notice{margin:0;font-size:14px;line-height:1.6;` +
+		`color:#78716c;color:light-dark(#78716c,oklch(0.709 0.01 49))}`
 )
 
 // emailDocument wraps what the frame shows as a complete document: its own
-// charset and policy, the message's styles, and the message itself.
-func emailDocument(body, css string) string {
+// charset and policy, the sheet, the message's styles, and the message.
+func emailDocument(body, css, sheet string) string {
 	var b strings.Builder
 	b.WriteString("<!doctype html><html><head><meta charset=\"utf-8\">")
 	b.WriteString(`<meta http-equiv="Content-Security-Policy" content="` + html.EscapeString(emailFrameCSP) + `">`)
-	b.WriteString("<style>body{margin:0;padding:0}" + emailNoticeCSS)
+	b.WriteString("<style>" + sheet + emailNoticeCSS)
 	if css = strings.TrimSpace(css); css != "" {
 		// The content of <style> is raw text, not markup: rewriting the one
 		// sequence that would end the element keeps all of it inside the
@@ -123,27 +133,47 @@ var styleCloseRe = regexp.MustCompile(`(?i)</style`)
 // prepareEmailHTML readies a message's HTML part for the frame: its <style>
 // blocks are moved out for the frame document to house, its cid: image
 // references are pointed at the message's own inline parts, and the sanitizer
-// runs over what is left. Markup the HTML parser refuses — it bounds the
-// element nesting it will open at 512 — yields nothing, and the message falls
-// back to its text part. The same bound is what keeps the tree walks here and
-// the renderer's recursion shallow.
-func (s *Service) prepareEmailHTML(rawHTML string, cids map[string]*enmime.Part) (body, css string) {
+// runs over what is left. Then its colours are carried into the theme where
+// the carry can read them — after the sanitizer, because what the carry
+// writes is markpost's, not the message's, for the sanitizer to read. It
+// returns the message, its style sheet and the sheet it lies on. Markup the
+// HTML parser refuses — it bounds the element nesting it will open at 512 —
+// yields nothing, and the message falls back to its text part. The same
+// bound is what keeps the tree walks here and the renderer's recursion
+// shallow.
+func (s *Service) prepareEmailHTML(rawHTML string, cids map[string]*enmime.Part) (body, css, sheet string) {
 	doc, err := xhtml.Parse(strings.NewReader(rawHTML))
 	if err != nil {
-		return "", ""
+		return "", "", emailSheetPaper
 	}
 	var inlined inlineBudget
-	css = extractStyles(doc, cids, &inlined)
+	styles := extractStyles(doc, cids, &inlined)
 	rewriteCIDReferences(doc, cids, &inlined)
-	css = bodyBackground(documentBody(doc)) + css
+	bodyRule := s.bodyStyles(documentBody(doc))
+	css = bodyRule + styles
 
 	var buf bytes.Buffer
 	for n := documentBody(doc).FirstChild; n != nil; n = n.NextSibling {
 		if err := xhtml.Render(&buf, n); err != nil {
-			return "", ""
+			return "", "", emailSheetPaper
 		}
 	}
-	return addNoReferrerToImages(s.emailSanitizer.Sanitize(buf.String())), css
+	body = addNoReferrerToImages(s.emailSanitizer.Sanitize(buf.String()))
+
+	sheet = emailSheetPaper
+	light, dark := messageColorScheme(doc, css)
+	switch {
+	case dark || (!light && strings.Contains(strings.ToLower(css), "prefers-color-scheme")):
+		// The message brings the theme itself.
+		sheet = emailSheetTheme
+	case !light:
+		if carriedCSS, ok := carryStylesheet(dropLightPage(bodyRule) + styles); ok {
+			if carriedBody, ok := carryBody(body); ok {
+				body, css, sheet = carriedBody, carriedCSS, emailSheetTheme
+			}
+		}
+	}
+	return body, css, sheet
 }
 
 // inlineBudget is what a message has left of maxInlineImageTotal.
@@ -235,19 +265,78 @@ func isBaseless(href string) bool {
 	return err != nil || u.Scheme == ""
 }
 
-// bodyBackground returns the stylesheet line for a <body bgcolor>: the page
-// colour a message sets on its body, which the frame shows without the
-// element.
-func bodyBackground(body *xhtml.Node) string {
+// bodyStyles returns the stylesheet rule for what a message sets on its
+// <body>, which the frame shows without the element: the table era's bgcolor
+// and text attributes, then the style attribute through the same sanitizer as
+// any inline style, last, because a style attribute wins over them in a
+// browser.
+func (s *Service) bodyStyles(body *xhtml.Node) string {
 	if body == nil {
 		return ""
 	}
+	var decls []string
 	for _, attr := range body.Attr {
-		if attr.Key == "bgcolor" && emailColorRe.MatchString(attr.Val) {
-			return "body{background-color:" + attr.Val + "}\n"
+		var property string
+		switch attr.Key {
+		case "bgcolor":
+			property = "background-color"
+		case "text":
+			property = "color"
+		default:
+			continue
+		}
+		if emailColorRe.MatchString(attr.Val) {
+			decls = append(decls, property+":"+attr.Val)
 		}
 	}
-	return ""
+	for _, attr := range body.Attr {
+		if attr.Key == "style" {
+			decls = append(decls, slices.DeleteFunc(sanitizedDeclarations(s.emailSanitizer, attr.Val), takesBodyOutOfView)...)
+		}
+	}
+	if len(decls) == 0 {
+		return ""
+	}
+	return "body{" + strings.Join(decls, ";") + "}\n"
+}
+
+// bodyOutOfViewProperties are what a style attribute could set on a <body> to
+// hide it or lift it out of the flow the frame is sized by. They are left
+// behind: a blank frame reads as markpost's failure, not the sender's.
+var bodyOutOfViewProperties = map[string]bool{"display": true, "opacity": true, "position": true, "visibility": true}
+
+// takesBodyOutOfView reports whether a style declaration names one of them.
+func takesBodyOutOfView(decl string) bool {
+	property, _, _ := strings.Cut(decl, ":")
+	return bodyOutOfViewProperties[strings.ToLower(strings.TrimSpace(property))]
+}
+
+// sanitizedDeclarations runs a style attribute through the policy, on an
+// element the policy allows it on, and returns the declarations that survive.
+func sanitizedDeclarations(policy *bluemonday.Policy, style string) []string {
+	z := xhtml.NewTokenizer(strings.NewReader(policy.Sanitize(`<div style="` + html.EscapeString(style) + `"></div>`)))
+	for {
+		switch z.Next() {
+		case xhtml.ErrorToken:
+			return nil
+		case xhtml.StartTagToken:
+			_, more := z.TagName()
+			for more {
+				var key, val []byte
+				key, val, more = z.TagAttr()
+				if string(key) != "style" {
+					continue
+				}
+				var decls []string
+				for decl := range strings.SplitSeq(string(val), ";") {
+					if decl = strings.TrimSpace(decl); decl != "" {
+						decls = append(decls, decl)
+					}
+				}
+				return decls
+			}
+		}
+	}
 }
 
 func isCIDReference(value string) bool {

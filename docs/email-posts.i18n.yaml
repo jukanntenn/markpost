@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record docs/email-posts.md
-email-posts.md: a270265efe4a1a9d883bd278bc79206c0d64d3b6
-email-posts.zh.md: ac5a1048f73d6dc7498d0533c6e204598c108911
+email-posts.md: d8a4202737fb720dfe8fe330b840deca19a770c0
+email-posts.zh.md: a6fcd8656c450064c3da6e69c1e5bf19d0817c28

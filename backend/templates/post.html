@@ -1,21 +1,38 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
-    <title>{{.Title}}</title>
+    <title>{{.Title}} | Markpost</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="/static/markpost.{{.IconHash}}.svg"
+    />
     <link rel="stylesheet" href="/static/post.{{.CSSHash}}.css" />
   </head>
   <body>
     <main class="page">
       <article class="container">
+        <header class="brand-bar">
+          <a class="brand" href="{{.SiteURL}}">
+            <img
+              class="brand-mark"
+              src="/static/markpost.{{.IconHash}}.svg"
+              alt=""
+              width="24"
+              height="24"
+            />
+            <span class="brand-name">Markpost</span>
+          </a>
+        </header>
         <header class="post-header">
           <h1 class="post-title">{{.Title}}</h1>
         </header>
         <div class="content">{{.Body}}</div>
         <footer class="post-footer">
-          <a href="/dashboard">Powered by Markpost</a>
+          <p>Powered by <a href="{{.SiteURL}}">Markpost</a></p>
         </footer>
       </article>
     </main>

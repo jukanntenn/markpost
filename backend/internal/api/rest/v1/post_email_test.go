@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"markpost/internal/apierr"
+	"markpost/internal/config"
 	"markpost/internal/domain/post"
 	"markpost/internal/domain/user"
 	"markpost/internal/service"
@@ -196,11 +197,12 @@ func newEmailRenderedPost() *postsvc.RenderedEmail {
 		SentAt:      &sentAt,
 		MessageID:   "abc@example.com",
 		Document:    `<!doctype html><html><head></head><body><p>body</p></body></html>`,
-		Attachments: []postsvc.EmailAttachment{{Name: "logo.png", Size: 1234}},
 	}
 }
 
 func TestRenderPost_EmailPage(t *testing.T) {
+	config.ResetForTest()
+	t.Cleanup(config.ResetForTest)
 	svc := newMockPostService()
 	svc.email = newEmailRenderedPost()
 	_, _ = svc.CreateEmailPost(context.Background(), []byte(testEmailRaw), post.NotifyTypeInfo, 1)
@@ -231,19 +233,24 @@ func TestRenderPost_EmailPage(t *testing.T) {
 		`<span class="email-avatar" aria-hidden="true">G</span>`,
 		`<span class="email-sender-name">Grafana</span>`,
 		`<span class="email-sender-address">grafana-alert@example.com</span>`,
-		`<time datetime="2026-12-19T14:39:50Z" class="email-date">2026-12-19 14:39:50 &#43;00:00</time>`,
+		// The page is cached in no viewer's zone: the time is shown in UTC.
+		`<time datetime="2026-12-19T14:39:50Z" class="email-date">19 Dec 2026 14:39 UTC</time>`,
 		`<summary>to ops@example.com</summary>`,
 		`<dd>Grafana &lt;grafana-alert@example.com&gt;</dd>`,
 		`<dd>abc@example.com</dd>`,
 		`<h1 class="post-title email-subject">[RESOLVED] Pipeline run failed</h1>`,
-		`<iframe class="email-frame" title="Email content" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="&lt;!doctype html&gt;&lt;html&gt;`,
-		`<li> <span class="email-attachment-name">logo.png</span> <span class="email-attachment-size">1 KB</span> </li>`,
-		`<a href="/test-qid?format=raw">Raw message (.eml)</a>`,
+		`<div class="email-paper"> <iframe class="email-frame" title="Email content" sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox" srcdoc="&lt;!doctype html&gt;&lt;html&gt;`,
+		// The original message is kept with the headers, not in the signature.
+		`<a class="email-raw" href="/test-qid?format=raw">Raw message (.eml)</a> </details>`,
 		`<script src="/static/email.` + web.JSHash + `.js" defer></script>`,
 	} {
 		if !strings.Contains(pageText(raw), want) {
 			t.Errorf("page is missing %q\nbody: %s", want, raw)
 		}
+	}
+	// Attachments are not served one by one, so the page does not list them.
+	if page := pageText(raw); strings.Contains(page, "attachment") {
+		t.Errorf("the page lists attachments\npage: %s", page)
 	}
 	// The document is markup inside an attribute: escaped, never URL-encoded,
 	// and never loose in the page.
@@ -331,11 +338,10 @@ func TestRenderPost_EmailPageNames(t *testing.T) {
 	}
 }
 
-func TestRenderPost_EmailPageWithoutDateOrAttachments(t *testing.T) {
+func TestRenderPost_EmailPageWithoutDate(t *testing.T) {
 	svc := newMockPostService()
 	svc.email = newEmailRenderedPost()
 	svc.email.SentAt = nil
-	svc.email.Attachments = nil
 	created := time.Date(2026, 12, 20, 8, 0, 0, 0, time.UTC)
 	svc.posts["test-qid"] = &post.Post{QID: "test-qid", Title: "Email", Kind: post.KindEmail, CreatedAt: created}
 	router := newTestEngine()
@@ -346,11 +352,8 @@ func TestRenderPost_EmailPageWithoutDateOrAttachments(t *testing.T) {
 	router.ServeHTTP(w, httptest.NewRequest(http.MethodGet, "/posts/test-qid", nil))
 
 	body := pageText(w.Body.String())
-	if !strings.Contains(body, `<time datetime="2026-12-20T08:00:00Z" class="email-date">`) {
+	if !strings.Contains(body, `<time datetime="2026-12-20T08:00:00Z" class="email-date">20 Dec 2026 08:00 UTC</time>`) {
 		t.Errorf("a message without a Date falls back to the post's creation time\nbody: %s", body)
-	}
-	if strings.Contains(body, "email-attachments") {
-		t.Errorf("no attachments, no attachment list\nbody: %s", body)
 	}
 }
 
@@ -427,15 +430,6 @@ func TestAvatarLetter(t *testing.T) {
 	for input, want := range cases {
 		if got := avatarLetter(input[0], input[1]); got != want {
 			t.Errorf("avatarLetter(%q, %q) = %q, want %q", input[0], input[1], got, want)
-		}
-	}
-}
-
-func TestFormatByteSize(t *testing.T) {
-	cases := map[int]string{0: "0 B", 999: "999 B", 1000: "1 KB", 1536: "1 KB", 123456: "123 KB", 5_000_000: "5 MB", 2_500_000_000: "2 GB"}
-	for n, want := range cases {
-		if got := formatByteSize(n); got != want {
-			t.Errorf("formatByteSize(%d) = %q, want %q", n, got, want)
 		}
 	}
 }

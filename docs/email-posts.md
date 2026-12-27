@@ -35,22 +35,28 @@ The email policy extends `UGCPolicy` (as Markdown's does) with what mail is writ
 
 Budgets: one inline image 256 KiB (dropped, alt text shows) and 2 MiB of inline images per message (rest dropped). Fallbacks: an HTML part sanitizing to nothing shows the text part; a text-only message shows `<pre class="mp-plain">`; an unparseable stored message shows a notice above the download of the original. `GET /:qid?format=raw` returns the message as a `message/rfc822` attachment named `<qid>.eml`.
 
+<a id="page"></a>
+
 ## Page
 
-`backend/templates/email.html` is the server-rendered public page: sender header, collapsible from/to/cc/date/Message-ID details, subject, the frame, attachments (name and size, listed but not served), and a raw-message link. No sender reads `(no sender)`, no recipient `(undisclosed recipients)`. The body is the `srcdoc` of an `<iframe>` with `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"` — no `allow-scripts`, so no script in the message runs. The complete frame document carries its own policy: `default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'; base-uri 'none'`.
+`backend/templates/email.html` is the server-rendered public page in the card and shell both post kinds share ([markdown-rendering.md](markdown-rendering.md#page)); it draws no box of its own around the message. It shows the sender row — the initial avatar, the name, the address, and the right-aligned time — a `to <recipients>` line that opens the from/to/cc/date/Message-ID details and the raw-message link, the subject, and the message. Attachments are not listed: they are not served one by one. No sender reads `(no sender)`, no recipient `(undisclosed recipients)`.
 
-The page's own policy admits what the shell and frame need: `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src https: data:; base-uri 'none'; form-action 'none'`. `backend/templates/email.js`, built by `cmd/buildcss` to `/static/email.<hash>.js`, shows the time in the viewer's zone and sizes the frame to its document; styles live in `backend/templates/post.css`.
+The message is the `srcdoc` of an `<iframe>` with `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"` — no `allow-scripts`, so no script in the message runs — sized to its document by `backend/templates/email.js` (built by `cmd/buildcss` to `/static/email.<hash>.js`), which also shows the UTC-rendered time in the viewer's zone and shrinks a message laid out wider than the frame to fit; the frame never scrolls. The frame document paints its sheet ahead of the message's styles — the card's surface in both themes, set from where the header starts, in the system's sans-serif — then what the message sets on its `<body>`: `bgcolor`, `text` and its `style` through the same sanitizer as any inline style, minus a light page background and `display`, `position`, `visibility` and `opacity`. The frame carries its own policy: `default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'; base-uri 'none'`.
+
+A message follows the theme (`backend/internal/service/post/email_carry.go`). After the sanitizer, every colour the carry reads — a name, hex, `rgb()` or `hsl()`, in the style sheet, a style attribute, `bgcolor` or `font color` — that changes in the dark theme is written again as `light-dark(written, carried)`: dark type is lifted with its hue kept, a light surface turns dark, a light line is dimmed, and the rest stays. A message with a gradient, a background image, a variable's colour or another colour function is shown as written on light paper, which stays light in the dark theme, as is one that declares `color-scheme` or its meta for light; one with `prefers-color-scheme` keeps its rules on the theme's sheet. The page's own policy admits what the shell and frame need: `default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'`; styles live in `backend/templates/post.css`.
 
 ## Feishu card
 
-An email post is delivered through the delivery queue like any other post. `PostDeliveryService.Send` (`backend/internal/service/delivery/post_delivery.go`) reads the email half and `SendCard` (`feishu.go`) builds a card 2.0:
+An email post is delivered through the delivery queue like any other post. `PostDeliveryService.Send` (`backend/internal/service/delivery/post_delivery.go`) reads the email half and `SendCard` (`feishu.go`) builds a card 2.0, whose shape is decided by [the brand-aligned pages and card RFC](../.agents/rfcs/implemented/feature/2026-12-26-brand-aligned-post-pages-and-email-card.md):
 
-- `header.title` is the subject and `header.subtitle` is `Name · address`, both `plain_text`; `header.template` is `blue`, `green`, `orange` or `red` for `info`, `success`, `warning` or `failure`.
-- A `div` with the excerpt as `plain_text` capped at `lines: 5`, then — when the message names a recipient — a notation-grey `div` with `to <recipients>`. No time is shown: the chat shows when it arrived.
-- With a channel `card_link_url`: an `hr`, then a full-width `View Email` button; without one the card itself links to the post and there is no button.
+- `header.icon` is Feishu's icon-library envelope (`standard_icon`, token `mail_outlined`). `header.template` is `blue`, `green`, `orange` or `red` for `info`, `success`, `warning` or `failure`, and `header.text_tag_list` carries one tag of the same colour — INFO, SUCCESS, WARNING or FAILURE.
+- `header.title` is the subject and `header.subtitle` is `Name · address`, both `plain_text`.
+- A `div` with the excerpt as `plain_text` capped at `lines: 5`; where the message names recipients, a `div` whose `fields` hold TO and CC, each `is_short` and `plain_text`. No time is shown: the chat shows when it arrived.
+- A full-width `primary` button, `View full email`, to the post on every card; a channel's `card_link_url` is what the whole card then links to.
+- An `hr`, then a centred notation-grey `div` in `lark_md`: `Powered by [Markpost](<site URL>)`, the site URL being `config.SiteURL()`.
 - `config.summary.content` is `<sender>: <subject>`, at most 80 runes, for the chat list preview.
 
-No text from the message is ever `lark_md` or `markdown`; the Markdown card keeps its own shape.
+No text from the message is ever `lark_md` or `markdown`; the signature is the card's only `lark_md`, and the Markdown card keeps its own shape.
 
 ## Configuration
 

@@ -583,11 +583,9 @@ func TestService_RenderPost_Email(t *testing.T) {
 		if e.MessageID != "m1@example.com" || e.SentAt == nil {
 			t.Errorf("MessageID = %q, SentAt = %v", e.MessageID, e.SentAt)
 		}
-		if want := []EmailAttachment{{Name: "report.pdf", Size: 13}}; len(e.Attachments) != 1 || e.Attachments[0] != want[0] {
-			t.Errorf("Attachments = %+v, want %v", e.Attachments, want)
-		}
-		if !strings.HasPrefix(doc, "<!doctype html><html><head><meta charset=\"utf-8\">"+emailHeaderCSP+"<style>") || !strings.HasSuffix(doc, "</body></html>") {
-			t.Errorf("document is not a complete document:\n%s", doc)
+		// The sheet is painted before the message's own styles, so they win.
+		if !strings.HasPrefix(doc, "<!doctype html><html><head><meta charset=\"utf-8\">"+emailHeaderCSP+"<style>"+emailSheetTheme) || !strings.HasSuffix(doc, "</body></html>") {
+			t.Errorf("document is not a complete document on the sheet:\n%s", doc)
 		}
 	})
 
@@ -601,14 +599,16 @@ func TestService_RenderPost_Email(t *testing.T) {
 			}
 		}
 		for _, kept := range []string{
-			"body{background-color:#eef0f3}",
+			// The page the message was written on is not carried: on the dark
+			// page it would be a lighter box around the message. What it draws
+			// itself is, written as it was and for the dark theme both.
 			"body{font-family:Arial}.btn{display:inline-block;padding:12px}",
 			"@media (max-width:600px){.btn{display:block}}",
-			`<div class="wrap" style="color: #333; background-color: #f4f4f5">`,
+			`<div class="wrap" style="color: #333; color:light-dark(#333, #ebebeb); background-color: #f4f4f5; background-color:light-dark(#f4f4f5, #37373d)">`,
 			`<table width="100%" cellpadding="0" cellspacing="0" border="0" align="center">`,
-			`<td style="padding: 16px" bgcolor="#ffffff">`,
+			`<td style="padding: 16px; background-color:#ffffff;background-color:light-dark(#ffffff, #3d3d3d)" bgcolor="#ffffff">`,
 			// x/net sorts the attributes of formatting elements.
-			`<font color="#333333" face="Arial, Helvetica, sans-serif" size="2">Label</font>`,
+			`<font color="#333333" face="Arial, Helvetica, sans-serif" size="2" style="color:#333333;color:light-dark(#333333, #ebebeb)">Label</font>`,
 			`<img referrerpolicy="no-referrer" src="data:image/png;base64,` + base64.StdEncoding.EncodeToString([]byte(testPNG)) + `" alt="Grafana" width="64" height="64"/>`,
 			`<img referrerpolicy="no-referrer" src="https://img.example/chart.png" alt="chart"/>`,
 			// A link without a usable href loses the link and keeps its text.
@@ -618,6 +618,12 @@ func TestService_RenderPost_Email(t *testing.T) {
 			if !strings.Contains(doc, kept) {
 				t.Errorf("document is missing %s\n%s", kept, doc)
 			}
+		}
+		if strings.Contains(doc, "eef0f3") {
+			t.Errorf("the page the message was written on is carried\n%s", doc)
+		}
+		if sheet, own := strings.Index(doc, emailSheetTheme), strings.Index(doc, "body{font-family:Arial}"); sheet < 0 || own < sheet {
+			t.Errorf("the message's own styles must follow the frame's sheet\n%s", doc)
 		}
 	})
 
@@ -729,6 +735,89 @@ func TestRenderEmail(t *testing.T) {
 		}
 		if !strings.Contains(doc, "<p>ok</p>") {
 			t.Errorf("document is missing the body\n%s", doc)
+		}
+	})
+
+	t.Run("what a message sets on its body shows without the element", func(t *testing.T) {
+		doc := renderMessage(t, testEmail{subject: "s", html: `<body bgcolor="#eef0f3" text="#333333" style="margin:0;padding:24px;font-family:Helvetica,Arial,sans-serif;position:fixed;opacity:0;behavior:url(#x)">Hi</body>`}).Document
+		// The sanitizer writes the style declarations in its own form, and the
+		// carry adds the dark theme's beside the colours; the light page the
+		// message was written on is left out.
+		want := "body{color:#333333; color:light-dark(#333333, #ebebeb);margin: 0;padding: 24px;font-family: Helvetica,Arial,sans-serif}"
+		if !strings.Contains(doc, want) {
+			t.Errorf("document is missing the body's rule %s\n%s", want, doc)
+		}
+		if sheet, own := strings.Index(doc, emailSheetTheme), strings.Index(doc, want); sheet < 0 || own < sheet {
+			t.Errorf("the message's body rule must follow the frame's sheet\n%s", doc)
+		}
+		// What would hide the body or lift it out of the flow, a property the
+		// sanitizer knows, and the light page are not carried.
+		for _, gone := range []string{"position", "opacity", "behavior", "#eef0f3"} {
+			if strings.Contains(doc, gone) {
+				t.Errorf("document keeps %s\n%s", gone, doc)
+			}
+		}
+	})
+
+	t.Run("a message is carried into the theme unless it says otherwise", func(t *testing.T) {
+		for name, tc := range map[string]struct {
+			html string
+			// theme is whether the message lies on the theme's sheet or, shown as written, on light paper.
+			theme bool
+			// carried and asWritten are what the document shows of the message.
+			carried, asWritten string
+		}{
+			"one whose colours the carry reads": {
+				html:      `<body style="background:#fff;color:#000"><table bgcolor="#f5f5f5"><tr><td>a</td></tr></table></body>`,
+				theme:     true,
+				carried:   `body{color: #000; color:light-dark(#000, #ebebeb)}`,
+				asWritten: `<table bgcolor="#f5f5f5" style="background-color:#f5f5f5;background-color:light-dark(#f5f5f5, #3a3a3a)">`,
+			},
+			"one written on a dark page keeps it": {
+				html:    `<body style="background:#111;color:#fff"><p>x</p></body>`,
+				theme:   true,
+				carried: `body{background: #111;color: #fff}`,
+			},
+			"one with a background image": {
+				html:      `<style>.hero{background:url("https://img.example/hero.png")}</style><p class="hero">x</p>`,
+				asWritten: `.hero{background:url("https://img.example/hero.png")}`,
+			},
+			"one whose colour is a variable": {
+				html:      `<style>.t{color:var(--text)}</style><p class="t">x</p>`,
+				asWritten: `.t{color:var(--text)}`,
+			},
+			"one that declares itself for light": {
+				html:      `<style>:root{color-scheme:only light}</style><p style="color:#000">x</p>`,
+				asWritten: `<p style="color: #000">x</p>`,
+			},
+			"one that brings the theme itself": {
+				html:      `<style>@media (prefers-color-scheme:dark){body{background:#111}}</style><p style="color:#222">x</p>`,
+				theme:     true,
+				asWritten: `<p style="color: #222">x</p>`,
+			},
+		} {
+			t.Run(name, func(t *testing.T) {
+				doc := renderMessage(t, testEmail{subject: "s", html: tc.html}).Document
+				if theme := strings.Contains(doc, "<style>"+emailSheetTheme); theme != tc.theme {
+					t.Errorf("on the theme's sheet = %v, want %v\n%s", theme, tc.theme, doc)
+				}
+				if onPaper := strings.Contains(doc, "<style>"+emailSheetPaper); onPaper == tc.theme {
+					t.Errorf("on light paper = %v, want %v\n%s", onPaper, !tc.theme, doc)
+				}
+				if tc.carried != "" && !strings.Contains(doc, tc.carried) {
+					t.Errorf("document is missing the carried %s\n%s", tc.carried, doc)
+				}
+				if tc.asWritten != "" && !strings.Contains(doc, tc.asWritten) {
+					t.Errorf("document is missing the written %s\n%s", tc.asWritten, doc)
+				}
+			})
+		}
+	})
+
+	t.Run("markpost's own text follows the theme", func(t *testing.T) {
+		doc := renderMessage(t, testEmail{subject: "s", text: "line"}).Document
+		if !strings.HasPrefix(doc, "<!doctype html><html><head><meta charset=\"utf-8\">"+emailHeaderCSP+"<style>"+emailSheetTheme) {
+			t.Errorf("a text message is not on the theme's sheet:\n%s", doc)
 		}
 	})
 

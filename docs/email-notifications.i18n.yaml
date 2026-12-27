@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record docs/email-notifications.md
-email-notifications.md: 0afa188092c9a8c91cff470fff0c8345f9bb1268
-email-notifications.zh.md: 31677a9732b2a885e41d5c502fda2dda0a063692
+email-notifications.md: d728acf57073d6a443a7bff9b7318fa5989304ec
+email-notifications.zh.md: 8d996ee14f197b1c802a71d67d63bcfbde871402

@@ -139,6 +139,37 @@ func TestGet(t *testing.T) {
 	}
 }
 
+func TestSiteURL(t *testing.T) {
+	t.Run("the deployment's public address where it names one", func(t *testing.T) {
+		ResetForTest()
+
+		path := writeTestConfig(t)
+		defer func() { _ = os.Remove(path) }()
+		t.Setenv("MARKPOST_SERVER__PUBLIC_URL", "https://markpost.cc/")
+
+		if err := Load(path); err != nil {
+			t.Fatalf("Load error: %v", err)
+		}
+		if got := SiteURL(); got != "https://markpost.cc" {
+			t.Fatalf("SiteURL() = %q, want the public address without its trailing slash", got)
+		}
+	})
+
+	t.Run("the project's repository where it names none", func(t *testing.T) {
+		ResetForTest()
+
+		path := writeTestConfig(t)
+		defer func() { _ = os.Remove(path) }()
+
+		if err := Load(path); err != nil {
+			t.Fatalf("Load error: %v", err)
+		}
+		if got := SiteURL(); got != ProjectURL {
+			t.Fatalf("SiteURL() = %q, want %q", got, ProjectURL)
+		}
+	})
+}
+
 func TestDefaults(t *testing.T) {
 	ResetForTest()
 

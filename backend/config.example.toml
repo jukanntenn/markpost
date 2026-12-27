@@ -53,7 +53,9 @@
 
 # Public-facing base URL of this instance.
 # Used for generating clickable links in delivery messages.
-# If empty, falls back to http://{host}:{port}.
+# If empty, message links fall back to http://{host}:{port}, and the
+# "Powered by Markpost" link on post pages and cards falls back to the project
+# repository (https://github.com/jukanntenn/markpost).
 # ⚠️  When binding to 0.0.0.0 or deploying behind a proxy, you MUST set this
 #     to your actual public URL (e.g. "https://markpost.example.com").
 # [OPTIONAL]  Env: MARKPOST_SERVER__PUBLIC_URL  Default: ""

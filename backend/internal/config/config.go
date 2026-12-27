@@ -264,6 +264,19 @@ func Get() Config {
 	return configInstance
 }
 
+// ProjectURL is the markpost repository: where the brand link points when the
+// deployment names no public address of its own.
+const ProjectURL = "https://github.com/jukanntenn/markpost"
+
+// SiteURL is the address the brand link carries — the deployment's public
+// address where it has one, and the project's repository where it has none.
+func SiteURL() string {
+	if public := strings.TrimRight(strings.TrimSpace(Get().Server.PublicURL), "/"); public != "" {
+		return public
+	}
+	return ProjectURL
+}
+
 func setDefaults(v *viper.Viper) {
 	v.SetDefault("debug", false)
 	v.SetDefault("post_key_length", 16)

@@ -6,11 +6,11 @@ import (
 	"encoding/json"
 	"html/template"
 	"net/http"
-	"strconv"
 	"time"
 	"unicode"
 
 	"markpost/internal/apierr"
+	"markpost/internal/config"
 	"markpost/internal/domain/audit"
 	"markpost/internal/domain/post"
 	"markpost/internal/domain/user"
@@ -117,10 +117,11 @@ func createEmailPost(c *gin.Context, postSvc PostService, u *user.User) {
 }
 
 // postPageCSP is the second defense layer for the server-rendered post page:
-// the shell loads a single self-hosted stylesheet and renders sanitized,
-// script-free HTML (bluemonday allowlist is the first layer), so everything
-// else is denied. Post bodies embed external images, hence img-src.
-const postPageCSP = "default-src 'none'; style-src 'self'; img-src https:; base-uri 'none'; form-action 'none'"
+// the shell loads a single self-hosted stylesheet, renders sanitized,
+// script-free HTML (bluemonday allowlist is the first layer), and shows its
+// own brand mark, so everything else is denied. Post bodies embed external
+// images, hence img-src.
+const postPageCSP = "default-src 'none'; style-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'"
 
 // emailPageCSP is the policy of an email post's page. On top of the markdown
 // page's it admits what the message needs: the document in the frame is a
@@ -128,7 +129,7 @@ const postPageCSP = "default-src 'none'; style-src 'self'; img-src https:; base-
 // data-URI images, and the one self-hosted script sizes the frame. The frame
 // is sandboxed without scripts and its document carries a tighter policy still.
 const emailPageCSP = "default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; " +
-	"img-src https: data:; base-uri 'none'; form-action 'none'"
+	"img-src 'self' https: data:; base-uri 'none'; form-action 'none'"
 
 // setNotFoundCacheHeader makes a post lookup's 404 edge-cacheable for 60s
 // (specs/backend/caching.md): QID-enumeration probes are then
@@ -203,55 +204,69 @@ func RenderPost(postSvc PostService) gin.HandlerFunc {
 			return
 		}
 		c.Header("Content-Security-Policy", postPageCSP)
-		c.HTML(http.StatusOK, "post.html", gin.H{
-			"Title":   page.Title,
-			"Body":    template.HTML(page.HTML),
-			"CSSHash": web.CSSHash,
-		})
+		c.HTML(http.StatusOK, "post.html", newPostPage(page))
+	}
+}
+
+// shell is what every post page shows around its content: the fingerprinted
+// assets and the address the brand links to.
+type shell struct {
+	CSSHash  string
+	JSHash   string
+	IconHash string
+	// SiteURL is where the brand lockup and the signature link: the
+	// deployment's public address, or the project's repository.
+	SiteURL string
+}
+
+func newShell() shell {
+	return shell{
+		CSSHash:  web.CSSHash,
+		JSHash:   web.JSHash,
+		IconHash: web.IconHash,
+		SiteURL:  config.SiteURL(),
+	}
+}
+
+// postPage is the data of a markdown post's page.
+type postPage struct {
+	shell
+	Title string
+	Body  template.HTML
+}
+
+func newPostPage(page postsvc.RenderedPost) postPage {
+	return postPage{
+		shell: newShell(),
+		Title: page.Title,
+		Body:  template.HTML(page.HTML),
 	}
 }
 
 // emailPage is the data of an email post's page.
 type emailPage struct {
+	shell
 	QID           string
 	Subject       string
 	Avatar        string
 	SenderName    string
 	SenderAddress string
 	FromDisplay   string
-	ToAddrs       string
 	ToDisplay     string
 	CcAddrs       string
 	SentAtISO     string
 	SentAtText    string
 	MessageID     string
 	// Document is the frame's srcdoc. The template escapes it.
-	Document    string
-	Attachments []emailAttachment
-	CSSHash     string
-	JSHash      string
-}
-
-// emailAttachment is an attachment listed under an email's body. It is listed,
-// not served: the original message below the list carries it.
-type emailAttachment struct {
-	Name     string
-	SizeText string
+	Document string
 }
 
 func newEmailPage(qid string, page postsvc.RenderedPost) emailPage {
 	e := page.Email
+	// A message may carry no Date, and the page then shows when it was stored.
 	sentAt := page.CreatedAt
 	if e.SentAt != nil {
 		sentAt = *e.SentAt
-	}
-	attachments := make([]emailAttachment, 0, len(e.Attachments))
-	for _, a := range e.Attachments {
-		name := a.Name
-		if name == "" {
-			name = "(unnamed)"
-		}
-		attachments = append(attachments, emailAttachment{Name: name, SizeText: formatByteSize(a.Size)})
 	}
 	// The sender is shown by name where there is one, by address otherwise,
 	// and the address under the name only beside a name.
@@ -277,22 +292,21 @@ func newEmailPage(qid string, page postsvc.RenderedPost) emailPage {
 		toDisplay = "(undisclosed recipients)"
 	}
 	return emailPage{
+		shell:         newShell(),
 		QID:           qid,
 		Subject:       e.Subject,
 		Avatar:        avatarLetter(e.FromName, e.FromAddress),
 		SenderName:    senderName,
 		SenderAddress: senderAddress,
 		FromDisplay:   fromDisplay,
-		ToAddrs:       e.ToAddrs,
 		ToDisplay:     toDisplay,
 		CcAddrs:       e.CcAddrs,
-		SentAtISO:     sentAt.UTC().Format(time.RFC3339),
-		SentAtText:    sentAt.Format("2006-01-02 15:04:05 -07:00"),
-		MessageID:     e.MessageID,
-		Document:      e.Document,
-		Attachments:   attachments,
-		CSSHash:       web.CSSHash,
-		JSHash:        web.JSHash,
+		// The page is cached at the edge in no viewer's zone: the time is
+		// shown in UTC, and the page script shows it again in the viewer's.
+		SentAtISO:  sentAt.UTC().Format(time.RFC3339),
+		SentAtText: sentAt.UTC().Format("2 Jan 2006 15:04 MST"),
+		MessageID:  e.MessageID,
+		Document:   e.Document,
 	}
 }
 
@@ -310,20 +324,6 @@ func avatarLetter(name, address string) string {
 		}
 	}
 	return "?"
-}
-
-// formatByteSize renders a size in bytes at the unit that keeps it under 1000.
-func formatByteSize(n int) string {
-	switch {
-	case n < 1000:
-		return strconv.Itoa(n) + " B"
-	case n < 1000*1000:
-		return strconv.FormatInt(int64(n)/1000, 10) + " KB"
-	case n < 1000*1000*1000:
-		return strconv.FormatInt(int64(n)/(1000*1000), 10) + " MB"
-	default:
-		return strconv.FormatInt(int64(n)/(1000*1000*1000), 10) + " GB"
-	}
 }
 
 // PostsList godoc

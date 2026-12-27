@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.2.0-rc.9] - 2026-12-27
+
+### Added
+
+- Public post pages now carry markpost's own branding: a brand lockup above the content and a "Powered by Markpost" signature below it
+- Email notification cards now name their type and are signed by the sender
+
+### Changed
+
+- Email content now follows the page's dark theme, keeping each message's own colours readable
+
 ## [0.2.0-rc.8] - 2026-12-23
 
 ### Added

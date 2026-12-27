@@ -52,6 +52,7 @@ func (s *PostDeliveryService) Send(ctx context.Context, p *post.Post, channel *d
 			PostTitle:   p.Title,
 			BodyPreview: buildBodyPreview(p.Body, cfg.Delivery.BodyPreviewChars),
 			PostQID:     p.QID,
+			SiteURL:     config.SiteURL(),
 		}
 		if p.Kind == post.KindEmail {
 			email, err := s.emailCardParams(ctx, p)
@@ -79,6 +80,7 @@ func (s *PostDeliveryService) emailCardParams(ctx context.Context, p *post.Post)
 		FromName:    e.FromName,
 		FromAddress: e.FromAddress,
 		ToAddrs:     e.ToAddrs,
+		CcAddrs:     e.CcAddrs,
 		NotifyType:  post.ParseNotifyType(string(e.NotifyType)),
 	}, nil
 }

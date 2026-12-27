@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"markpost/internal/config"
 	"markpost/internal/domain/delivery"
 	domainpost "markpost/internal/domain/post"
 	"markpost/internal/domain/user"
@@ -42,10 +43,12 @@ func emailCardParams() CardDeliveryParams {
 		PostTitle:   "[RESOLVED] Pipeline run failed",
 		BodyPreview: "The pipeline finished.",
 		PostQID:     "p-abc",
+		SiteURL:     "https://markpost.cc",
 		Email: &EmailCardParams{
 			FromName:    "Grafana",
 			FromAddress: "grafana-alert@bytehome.fun",
 			ToAddrs:     "grafana@mailrise.xyz",
+			CcAddrs:     "ops@example.com",
 			NotifyType:  domainpost.NotifyTypeFailure,
 		},
 	}
@@ -53,6 +56,22 @@ func emailCardParams() CardDeliveryParams {
 
 func plainText(content string) map[string]any {
 	return map[string]any{"tag": "plain_text", "content": content}
+}
+
+func field(content string) map[string]any {
+	return map[string]any{"is_short": true, "text": plainText(content)}
+}
+
+func signature(siteURL string) map[string]any {
+	return map[string]any{"tag": "div", "text": map[string]any{
+		"tag": "lark_md", "content": "Powered by [Markpost](" + siteURL + ")",
+		"text_size": "notation", "text_color": "grey", "text_align": "center",
+	}}
+}
+
+var emailCardButton = map[string]any{
+	"tag": "button", "text": plainText("View full email"),
+	"url": "https://markpost.cc/p-abc", "type": "primary", "width": "fill",
 }
 
 func TestFeishuClient_SendCard_Email(t *testing.T) {
@@ -70,16 +89,22 @@ func TestFeishuClient_SendCard_Email(t *testing.T) {
 					"title":    plainText("[RESOLVED] Pipeline run failed"),
 					"subtitle": plainText("Grafana · grafana-alert@bytehome.fun"),
 					"template": "red",
+					"icon":     map[string]any{"tag": "standard_icon", "token": emailCardIconToken, "color": "red"},
+					"text_tag_list": []any{
+						map[string]any{"tag": "text_tag", "text": plainText("FAILURE"), "color": "red"},
+					},
 				},
-				// The card itself links to the post, so there is no button.
 				"body": map[string]any{"elements": []any{
 					map[string]any{"tag": "div", "text": map[string]any{
 						"tag": "plain_text", "content": "The pipeline finished.", "lines": float64(emailCardPreviewLines),
 					}},
-					map[string]any{"tag": "div", "text": map[string]any{
-						"tag": "plain_text", "content": "to grafana@mailrise.xyz",
-						"text_size": "notation", "text_color": "grey",
+					map[string]any{"tag": "div", "fields": []any{
+						field("TO    grafana@mailrise.xyz"),
+						field("CC    ops@example.com"),
 					}},
+					emailCardButton,
+					map[string]any{"tag": "hr"},
+					signature("https://markpost.cc"),
 				}},
 			},
 		}
@@ -102,43 +127,62 @@ func TestFeishuClient_SendCard_Email(t *testing.T) {
 
 	for name, tc := range map[string]struct {
 		notifyType domainpost.NotifyType
-		template   any
+		template   string
+		label      string
 	}{
-		"info":    {domainpost.NotifyTypeInfo, "blue"},
-		"success": {domainpost.NotifyTypeSuccess, "green"},
-		"warning": {domainpost.NotifyTypeWarning, "orange"},
-		"failure": {domainpost.NotifyTypeFailure, "red"},
+		"info":    {domainpost.NotifyTypeInfo, "blue", "INFO"},
+		"success": {domainpost.NotifyTypeSuccess, "green", "SUCCESS"},
+		"warning": {domainpost.NotifyTypeWarning, "orange", "WARNING"},
+		"failure": {domainpost.NotifyTypeFailure, "red", "FAILURE"},
 	} {
 		t.Run("colours the header "+name, func(t *testing.T) {
 			params := emailCardParams()
 			params.Email.NotifyType = tc.notifyType
 			header := cardHeader(t, captureCard(t, params))
-			if header["template"] != tc.template {
-				t.Errorf("template = %v, want %v", header["template"], tc.template)
+			if want := map[string]any{"tag": "standard_icon", "token": emailCardIconToken, "color": tc.template}; header["template"] != tc.template || !reflect.DeepEqual(header["icon"], want) {
+				t.Errorf("template, icon = %v, %v, want %v, %v", header["template"], header["icon"], tc.template, want)
+			}
+			// The colour alone does not say which type it is: the tag does.
+			wantTag := []any{map[string]any{"tag": "text_tag", "text": plainText(tc.label), "color": tc.template}}
+			if tags := header["text_tag_list"]; !reflect.DeepEqual(tags, wantTag) {
+				t.Errorf("text_tag_list = %v, want %v", tags, wantTag)
 			}
 		})
 	}
 
-	t.Run("leaves out the excerpt and the recipient when the message has neither", func(t *testing.T) {
+	t.Run("leaves out the excerpt and the recipients when the message has neither", func(t *testing.T) {
 		params := emailCardParams()
 		params.CardLinkURL = "https://markpost.cc/custom/{{.QID}}"
 		params.BodyPreview = "  "
-		params.Email.ToAddrs = ""
-		want := []any{
-			map[string]any{"tag": "hr"},
-			map[string]any{"tag": "button", "text": plainText("View Email"), "url": "https://markpost.cc/p-abc", "type": "primary", "width": "fill"},
-		}
+		params.Email.ToAddrs, params.Email.CcAddrs = "", ""
+		want := []any{emailCardButton, map[string]any{"tag": "hr"}, signature("https://markpost.cc")}
 		if elements := cardElements(t, captureCard(t, params)); !reflect.DeepEqual(elements, want) {
 			t.Errorf("elements =\n%s\nwant\n%s", asJSON(t, elements), asJSON(t, want))
 		}
 	})
 
-	t.Run("adds no button when the card itself links to the post", func(t *testing.T) {
-		for i, element := range cardElements(t, captureCard(t, emailCardParams())) {
-			tag := mustAs[map[string]any](t, element, fmt.Sprintf("card.body.elements[%d]", i))["tag"]
-			if tag == "button" || tag == "hr" {
-				t.Errorf("element %v leads out of a card that is itself the link", element)
+	t.Run("shows the way into the message on a card that is itself the link", func(t *testing.T) {
+		card := captureCard(t, emailCardParams())
+		if link := mustAs[map[string]any](t, cardOf(t, card)["card_link"], "card.card_link"); link["url"] != "https://markpost.cc/p-abc" {
+			t.Errorf("card_link = %v, want the post", link)
+		}
+		var buttons []map[string]any
+		for i, element := range cardElements(t, card) {
+			if e := mustAs[map[string]any](t, element, fmt.Sprintf("card.body.elements[%d]", i)); e["tag"] == "button" {
+				buttons = append(buttons, e)
 			}
+		}
+		if want := []map[string]any{emailCardButton}; !reflect.DeepEqual(buttons, want) {
+			t.Errorf("buttons = %s, want %s", asJSON(t, buttons), asJSON(t, want))
+		}
+	})
+
+	t.Run("signs with the site it was sent from", func(t *testing.T) {
+		params := emailCardParams()
+		params.SiteURL = config.ProjectURL
+		elements := cardElements(t, captureCard(t, params))
+		if last := elements[len(elements)-1]; !reflect.DeepEqual(last, signature(config.ProjectURL)) {
+			t.Errorf("last element = %v, want the signature linking %s", last, config.ProjectURL)
 		}
 	})
 
@@ -219,7 +263,8 @@ func TestPostDeliveryService_Send_Email(t *testing.T) {
 	emailPost := &domainpost.Post{Title: "Alert", Body: "excerpt", Kind: domainpost.KindEmail, UserID: u.ID}
 	if err := emails.CreateEmail(ctx, emailPost, &domainpost.Email{
 		UserID: u.ID, RawMIME: []byte("From: a@example.com\r\n\r\nbody\r\n"),
-		FromName: "Grafana", FromAddress: "g@example.com", NotifyType: domainpost.NotifyTypeWarning,
+		FromName: "Grafana", FromAddress: "g@example.com", ToAddrs: "ops@example.com", CcAddrs: "ops-cc@example.com",
+		NotifyType: domainpost.NotifyTypeWarning,
 	}); err != nil {
 		t.Fatalf("seed email post: %v", err)
 	}
@@ -250,8 +295,18 @@ func TestPostDeliveryService_Send_Email(t *testing.T) {
 			t.Fatalf("Send: %v", err)
 		}
 		header := cardHeader(t, map[string]any{"card": card})
-		if header["template"] != "orange" || subtitleOf(t, header) != "Grafana · g@example.com" {
-			t.Errorf("header = %v, want the sender as subtitle and the warning colour", header)
+		if want := map[string]any{"tag": "standard_icon", "token": emailCardIconToken, "color": "orange"}; header["template"] != "orange" || subtitleOf(t, header) != "Grafana · g@example.com" || !reflect.DeepEqual(header["icon"], want) {
+			t.Errorf("header = %v, want the sender as subtitle, the warning colour and its icon", header)
+		}
+		elements := cardElements(t, map[string]any{"card": card})
+		wantFields := []any{field("TO    ops@example.com"), field("CC    ops-cc@example.com")}
+		if fields := mustAs[map[string]any](t, elements[1], "card.body.elements[1]")["fields"]; !reflect.DeepEqual(fields, wantFields) {
+			t.Errorf("fields = %v, want %v", fields, wantFields)
+		}
+		// The deployment names no public address, so the signature links to
+		// the project.
+		if last := elements[len(elements)-1]; !reflect.DeepEqual(last, signature(config.ProjectURL)) {
+			t.Errorf("last element = %v, want the signature linking %s", last, config.ProjectURL)
 		}
 	})
 

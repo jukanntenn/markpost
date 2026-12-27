@@ -62,8 +62,8 @@ with smtplib.SMTP("mailrise.example.com", 8025, timeout=30) as smtp:
 然后逐跳核对：
 
 1. mailrise 记录 `Markpost stored the message as post <qid>`，发送方得到 `250 OK`。
-2. 控制台的文章列表里出现这篇文章，带 `Email` 标记与发件人；它的页面把表格渲染出来，并列出邮件的附件。
-3. 飞书收到一张卡片，主题为标题，发件人为副标题，标题栏为红色（`.failure` 后缀），链接到该页面。
+2. 控制台的文章列表里出现这篇文章，带 `Email` 标记与发件人；它的页面把表格渲染在浅色纸面上，上方是 markpost 品牌组合，下方是 `Powered by Markpost` 落款。
+3. 飞书收到一张卡片，主题为标题，发件人为副标题，标题栏为红色并带 `FAILURE` 标签，有 `View full email` 按钮与 `Powered by Markpost` 落款（`.failure` 后缀），链接到该页面。
 
 ## 排障
 
@@ -73,5 +73,5 @@ with smtplib.SMTP("mailrise.example.com", 8025, timeout=30) as smtp:
 | 发送方收到 `450 failed to send notification`    | markpost 拒绝或未应答：Post Key 错误、邮件超过大小上限、没有响应 | 在 mailrise 的 `Markpost did not take the message` 日志行与 markpost 日志里查看原因 |
 | 邮件到达了，但没有飞书卡片                      | Post Key 所属用户没有启用的通道，或关键词过滤排除了该主题        | 新增或启用通道，或调整其过滤表达式                                                  |
 | 第二封测试邮件没有出现                          | 它带有与第一封相同的 `Message-ID`，被识别为一次重复投递          | 重新发一封；邮件客户端每次都会生成新的 `Message-ID`                                 |
-| 卡片颜色与告警不符                              | 颜色跟随收件地址中的 notify type，而不是邮件内容                 | 在收件人上使用 `.info`、`.success`、`.warning` 或 `.failure` 后缀                   |
+| 卡片的颜色与标签都与告警不符                    | 两者都跟随收件地址中的 notify type，而不是邮件内容               | 在收件人上使用 `.info`、`.success`、`.warning` 或 `.failure` 后缀                   |
 | 页面显示的是文本部分而不是 HTML                 | HTML 部分净化后为空，或嵌套超过了解析器能打开的深度              | 用 `?format=raw` 查看邮件；简化模板                                                 |

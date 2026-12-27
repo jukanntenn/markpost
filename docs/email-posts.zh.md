@@ -35,22 +35,28 @@
 
 预算：单张内联图片 256 KiB（超限则丢弃，显示 alt 文本），每封邮件内联图片合计 2 MiB（超出部分丢弃）。回退：清洗后为空的 HTML 部分改用纯文本部分；只有纯文本的邮件以 `<pre class="mp-plain">` 展示；无法再解析的已保存邮件在原始邮件下载链接上方显示提示。`GET /:qid?format=raw` 以 `message/rfc822` 附件返回该邮件，文件名为 `<qid>.eml`。
 
+<a id="page"></a>
+
 ## 页面
 
-`backend/templates/email.html` 是服务端渲染的公开页面：发件人信息头、可折叠的发件人/收件人/抄送/日期/Message-ID 详情、主题、frame、附件（名称与大小，只列出不提供下载），以及原始邮件链接。没有发件人时显示 `(no sender)`，没有收件人时显示 `(undisclosed recipients)`。正文是一个 `<iframe>` 的 `srcdoc`，其 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`——不含 `allow-scripts`，因此邮件里的脚本不会运行。完整的 frame 文档自带策略：`default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'; base-uri 'none'`。
+`backend/templates/email.html` 是服务端渲染的公开页面，采用两种文章共用的卡片与外壳（见 [markdown-rendering.md](markdown-rendering.zh.md#page)），不在邮件外面再画自己的框。页面依次是发件人行——首字母头像、名字、地址，以及右对齐的时间、展开发件人/收件人/抄送/日期/Message-ID 详情与原始邮件链接的 `to <recipients>` 一行、主题、邮件。附件不再列出：它们不逐个提供下载。没有发件人时显示 `(no sender)`，没有收件人时显示 `(undisclosed recipients)`。
 
-页面自身的策略放行外壳与 frame 所需的部分：`default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src https: data:; base-uri 'none'; form-action 'none'`。`backend/templates/email.js` 由 `cmd/buildcss` 构建为 `/static/email.<hash>.js`，按浏览者所在时区显示时间，并根据文档高度调整 frame 高度；样式在 `backend/templates/post.css` 中。
+邮件是一个 `<iframe>` 的 `srcdoc`，其 `sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"`——不含 `allow-scripts`，因此邮件里的脚本不会运行——由 `backend/templates/email.js`（`cmd/buildcss` 构建为 `/static/email.<hash>.js`）按文档高度定高，把以 UTC 渲染的时间按浏览者时区显示，并把排得比 frame 更宽的邮件缩放到刚好放下；frame 自身永不滚动。frame 文档先涂好纸面，排在邮件自身的样式之前——两种主题下都是卡片的表面，从上方头部起笔的位置开始，使用系统无衬线字体——再带上邮件写在 `<body>` 上的样式：`bgcolor`、`text`，以及经与任何内联样式相同的清洗器处理的 `style`，但不含浅色的页面底色，也不含 `display`、`position`、`visibility` 与 `opacity`。frame 自带策略：`default-src 'none'; img-src data: https:; style-src 'unsafe-inline'; script-src 'none'; form-action 'none'; base-uri 'none'`。
+
+邮件跟随主题（`backend/internal/service/post/email_carry.go`）。清洗之后，搬运读到的每种颜色——颜色名、十六进制、`rgb()` 或 `hsl()`，位于样式表、style 属性、`bgcolor` 或 `font color` 中——只要在深色主题下会变，就在原声明之后再写一遍 `light-dark(原色, 搬运色)`：深色文字被提亮并保留色相，浅色表面变暗，浅色线条调暗，其余保持不变。带渐变、背景图、变量颜色或其他颜色函数的邮件按原样显示在浅色纸上（深色主题下仍是浅色），通过 `color-scheme` 或其 meta 声明只为浅色设计的邮件也是如此；带 `prefers-color-scheme` 的邮件保留自己的规则，放在跟随主题的纸面上。页面自身的策略放行外壳与 frame 所需的部分：`default-src 'none'; style-src 'self' 'unsafe-inline'; script-src 'self'; img-src 'self' https: data:; base-uri 'none'; form-action 'none'`；样式在 `backend/templates/post.css` 中。
 
 ## 飞书卡片
 
-邮件文章与其他文章一样经推送队列发送。`PostDeliveryService.Send`（`backend/internal/service/delivery/post_delivery.go`）读取邮件部分，`SendCard`（`feishu.go`）构建 card 2.0：
+邮件文章与其他文章一样经推送队列发送。`PostDeliveryService.Send`（`backend/internal/service/delivery/post_delivery.go`）读取邮件部分，`SendCard`（`feishu.go`）构建 card 2.0，其形态由[品牌化的公开页面与邮件卡片 RFC](../.agents/rfcs/implemented/feature/2026-12-26-brand-aligned-post-pages-and-email-card.zh.md)决定：
 
-- `header.title` 是主题，`header.subtitle` 是 `Name · address`，两者都是 `plain_text`；`header.template` 按 `info`、`success`、`warning`、`failure` 分别取 `blue`、`green`、`orange`、`red`。
-- 一个用 `plain_text` 展示摘要的 `div`，上限 `lines: 5`；若邮件列出了收件人，再跟一个 notation 灰色的 `div`，内容为 `to <recipients>`。卡片不显示时间：聊天列表已经显示到达时间。
-- 配置了通道的 `card_link_url` 时，先加一个 `hr`，再放一个通栏的 `View Email` 按钮；未配置时由卡片本身链接到文章，不放按钮。
+- `header.icon` 是飞书图标库的信封（`standard_icon`，token 为 `mail_outlined`）。`header.template` 按 `info`、`success`、`warning`、`failure` 分别取 `blue`、`green`、`orange`、`red`，`header.text_tag_list` 带一个同色的标签——INFO、SUCCESS、WARNING 或 FAILURE。
+- `header.title` 是主题，`header.subtitle` 是 `Name · address`，两者都是 `plain_text`。
+- 一个用 `plain_text` 展示摘要的 `div`，上限 `lines: 5`；邮件列出了收件人时，再跟一个 `div`，其 `fields` 承载 TO 与 CC，每项 `is_short` 且为 `plain_text`。卡片不显示时间：聊天列表已经显示到达时间。
+- 一个通栏的 `primary` 按钮 `View full email`，在每张卡片上都通向文章；通道的 `card_link_url` 则是整张卡片所链的地址。
+- 一个 `hr`，再跟一个居中的 notation 灰色 `div`，以 `lark_md` 写着 `Powered by [Markpost](<站点地址>)`，站点地址即 `config.SiteURL()`。
 - `config.summary.content` 为 `<sender>: <subject>`，最多 80 个 rune，用于聊天列表预览。
 
-邮件中的任何文本都不会使用 `lark_md` 或 `markdown`；Markdown 文章的卡片保持原有结构。
+邮件中的任何文本都不会使用 `lark_md` 或 `markdown`；落款是卡片上唯一的 `lark_md`，Markdown 文章的卡片保持原有结构。
 
 ## 配置
 

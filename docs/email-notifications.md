@@ -62,8 +62,8 @@ with smtplib.SMTP("mailrise.example.com", 8025, timeout=30) as smtp:
 Then check each hop:
 
 1. mailrise logs `Markpost stored the message as post <qid>` and the sender gets `250 OK`.
-2. The dashboard's posts list shows the post with an `Email` badge and the sender; its page shows the table rendered and the message's attachments listed.
-3. Feishu receives a card with the subject as its title, the sender as its subtitle and a red header (the `.failure` suffix), linking to the page.
+2. The dashboard's posts list shows the post with an `Email` badge and the sender; its page shows the table rendered on a light sheet, under the markpost lockup and above a `Powered by Markpost` signature.
+3. Feishu receives a card with the subject as its title, the sender as its subtitle, a red header with a `FAILURE` tag, a `View full email` button and a `Powered by Markpost` signature (the `.failure` suffix), linking to the page.
 
 ## Troubleshooting
 
@@ -73,5 +73,5 @@ Then check each hop:
 | The sender gets `450 failed to send notification`     | markpost refused or did not answer: wrong Post Key, a message over the size limit, no response | Read the reason in mailrise's `Markpost did not take the message` line and markpost's log |
 | The message arrived, but no Feishu card               | The Post Key's user has no enabled channel, or a keyword filter excluded the subject           | Add or enable a channel, or adjust its filter                                             |
 | A second test message does not appear                 | It carried the same `Message-ID` as the first and was recognized as a re-delivery              | Send a new message; a mail client sets a fresh `Message-ID` each time                     |
-| The card's colour does not match the alert            | The colour follows the notify type in the recipient address, not the message                   | Use the `.info`, `.success`, `.warning` or `.failure` suffix on the recipient             |
+| The card's colour and tag do not match the alert      | Both follow the notify type in the recipient address, not the message                          | Use the `.info`, `.success`, `.warning` or `.failure` suffix on the recipient             |
 | The page shows the text part instead of the HTML      | The HTML part was empty after sanitization, or nested beyond what the parser opens             | Inspect the message with `?format=raw`; simplify the template                             |

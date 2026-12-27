@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record docs/caching.md
-caching.md: ec40f280a9182e99a0373f7207eaf9ac2f22ad29
-caching.zh.md: 5d0b40586232bb08e157ae99b8a5fa0220f5ce2d
+caching.md: b533a8ec3565d29a95d31ec3a2acfeb54c1e2b9f
+caching.zh.md: 7d9c4d43f15e82379e98791569beb7d1bb4f70b8

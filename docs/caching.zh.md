@@ -137,15 +137,15 @@ CDN 是推荐项而非必需项；管道更粗的自托管实例没有它也能�
 
 - **zstd** 以约 3 倍速度达到或超过 gzip 的压缩比，并在同等 CPU 成本下对文本与 HTML 通常产出小 5–10% 的输出。
 - **gzip** 是面向不声明 zstd 的客户端的通用回退。
-- **brotli** 与**服务端预压缩**被拒绝：brotli 需要非默认 Caddy 构建且收益边际，预压缩只帮助静态资源 —— 两个带指纹的资源本就很小且已用不可变缓存 —— 而动态 HTML 与 raw 响应无法预压缩。
+- **brotli** 与**服务端预压缩**被拒绝：brotli 需要非默认 Caddy 构建且收益边际，预压缩只帮助静态资源 —— 带指纹的资源本就很小且已用不可变缓存 —— 而动态 HTML 与 raw 响应无法预压缩。
 
 `Vary: Accept-Encoding`（压缩时由 Caddy 设置，其余情况由 handler 显式设置）让 gzip 与 zstd 变体各占独立缓存条目；`304` 响应无正文且不被压缩。Caddy 压缩时把协商出的编码追加到强 ETag（`"<hash>-gzip"` 或 `"<hash>-zstd"`）；源站发出裸哈希，低于 Caddy 压缩阈值的响应保持裸形式，`If-None-Match` 无论携带哪种形式都能再验证得到 `304`（`304` 本身携带裸形式）。
 
 ### CSS 与 JS 外置、最小化与指纹
 
-两个页面资源从 HTML 中抽出并提前构建：`backend/templates/post.css` 变为 `/static/post.<hash>.css`，`backend/templates/email.js`（调整邮件 iframe 高度并在查看者时区显示时间）变为 `/static/email.<hash>.js`。由 `go generate ./internal/web` 运行的 `backend/cmd/buildcss` 用 `github.com/tdewolff/minify/v2` 最小化两者（纯 Go，无 Node 工具链），对最小化字节（含末尾换行）计算 `xxhash64`，把带指纹的文件写到 `backend/internal/web/`，生成暴露 `CSSHash` 与 `JSHash` 及 `go:embed` 字节访问器的 `csshash.go` 与 `jshash.go`，并删除旧的带哈希文件。
+三个页面资源提前构建并嵌入：`backend/templates/post.css` 变为 `/static/post.<hash>.css`，`backend/templates/email.js`（调整邮件 iframe 高度并在查看者时区显示时间）变为 `/static/email.<hash>.js`，`backend/templates/markpost.svg`（标志，页面的品牌图与 favicon）变为 `/static/markpost.<hash>.svg`。由 `go generate ./internal/web` 运行的 `backend/cmd/buildcss` 用 `github.com/tdewolff/minify/v2`（纯 Go，无 Node 工具链）最小化 CSS 与 JavaScript，SVG 原样保留，对字节（含末尾换行）计算 `xxhash64`，把带指纹的文件写到 `backend/internal/web/`，生成暴露 `CSSHash`、`JSHash` 与 `IconHash` 及 `go:embed` 字节访问器的 `csshash.go`、`jshash.go` 与 `iconhash.go`，并删除旧的带哈希文件。
 
-模板引用 `/static/post.{{.CSSHash}}.css` 与 `/static/email.{{.JSHash}}.js`。内容变化会得到不同哈希，产生新文件名与 URL；每个浏览器都取回新资源，`Cache-Control: public, max-age=31536000, immutable` 严格正确，因为 URL 随内容变化。HTML 的一小时 CDN TTL 自然轮换到新外壳，因为 href 变化改变了渲染出的 HTML，由输出哈希 ETag 自动捕捉；静态资源无需清除 API，因为 URL 就是版本。
+模板引用 `/static/post.{{.CSSHash}}.css`、`/static/email.{{.JSHash}}.js` 与 `/static/markpost.{{.IconHash}}.svg`。内容变化会得到不同哈希，产生新文件名与 URL；每个浏览器都取回新资源，`Cache-Control: public, max-age=31536000, immutable` 严格正确，因为 URL 随内容变化。HTML 的一小时 CDN TTL 自然轮换到新外壳，因为 href 变化改变了渲染出的 HTML，由输出哈希 ETag 自动捕捉；静态资源无需清除 API，因为 URL 就是版本。
 
 `StaticAsset` handler（`internal/api/rest/v1/static.go`）在 `GET /static/:filename` 以不可变缓存头服务嵌入字节，其他文件名返回 404。运行期无文件系统依赖，因此在每个部署语境中行为一致。
 

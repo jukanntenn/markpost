@@ -13,6 +13,14 @@ Markdown 帖子如何变成经过清洗的 HTML 页面。围绕这条管线的�
 5. **压缩** —— 清洗后的 HTML 被压缩并填入 `backend/templates/post.html`，其样式表链接携带构建时带指纹的 `post.<hash>.css`。
 6. **ETag 与缓存** —— ETag 是压缩后 HTML 的 xxhash64；渲染结果按帖子 QID 缓存，并由 singleflight 合并并发未命中。原始源码读取路径返回 `# <title>\n\n<body>`，拥有独立的缓存变体。
 
+<a id="page"></a>
+
+## 页面
+
+`backend/templates/post.html` 是服务端渲染的公开页面：两种帖子共用的外壳、标题，以及清洗后的正文。外壳是内容上方的 markpost 品牌组合与下方居中的 `Powered by Markpost`；两者都链到 `server.public_url`，未配置时链到项目仓库（`config.SiteURL()`）。页面是 `<html lang="en">`，标题为 `<title> | Markpost`，并以标志作为 favicon。
+
+`backend/templates/post.css` 用 `frontend/src/app/globals.css` 的 Ember Studio token 排布两个帖子页面——暖中性色、陶土橙 `#C2410C` 链接、12px 卡片——使用系统字体栈，卡片宽 `80ch`、高度随内容。它的策略 `default-src 'none'; style-src 'self'; img-src 'self' https:; base-uri 'none'; form-action 'none'` 放行样式表、标志，以及帖子内嵌的图片。邮件帖子的页面在同一外壳里排布自己的内容（[email-posts.md](email-posts.zh.md#page)）。
+
 ## CJK 强调
 
 CommonMark 的强调边界规则把 Unicode 标点视为不利于闭合，因此紧跟 CJK 全角标点（例如全角右括号）之后的 `**` 无法闭合，定界符配对错位。`backend/internal/service/post/cjk_emphasis.go` 注册了一个自定义行内解析器，用把全角标点视为中性的 CJK 感知谓词扫描定界符。goldmark 按优先级升序排列行内解析器并取首个命中，因此该解析器注册在优先级 400，低于默认强调解析器的 500；更高的优先级永远不会被执行。

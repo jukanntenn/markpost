@@ -1,0 +1,7 @@
+# Bilingual-pair consistency record (docs/i18n/README.md): the git blob
+# hash of each side as of the last confirmed-consistent state. Both
+# languages carry equal authority;
+# after editing either side, bring the other along and re-record with:
+#   hdsh pairing record .agents/rfcs/proposed/feature/2026-12-26-brand-aligned-post-pages-and-email-card.md
+2026-12-26-brand-aligned-post-pages-and-email-card.md: 7855b5b3e33eb0e9f98eee980e00c5c70030315b
+2026-12-26-brand-aligned-post-pages-and-email-card.zh.md: 94a44f06e636ae52a219d4dc1ee7d4eb1add6041

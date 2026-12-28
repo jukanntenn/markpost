@@ -117,7 +117,7 @@ markpost 的告警规则与看板位于 `devops/ansible/files/grafana/`，由独
 | 就绪（503）+ 心跳 `down`    | 数据库故障                                                                              | `docker compose logs postgres`；查磁盘                                                                     |
 | 仅心跳                      | 服务器心跳或 kuma 可达性                                                                | grep 应用日志找 `heartbeat push failed`；查 config.toml 里的 push URL                                      |
 | 遥测缺口（Grafana，每环境） | 应用存活但遥测路径断了                                                                  | 从该环境查采集器可达性；观测服务器上 `docker logs otelcol`                                                 |
-| ERROR 日志率（Grafana）     | 某个服务在打错误日志                                                                    | 在 HTTP 看板的 ERROR 日志率面板读它的记录，再看容器日志                                                    |
+| ERROR 日志率（Grafana）     | 某个服务在打错误日志                                                                    | 在 markpost 看板的 Logs 行读它的记录，再看容器日志                                                         |
 | Beszel agent 离线（经飞书） | 源站存活但 agent/路由/hub 故障                                                          | `docker compose -f ~/docker/beszel-agent/docker-compose.yml ps` —— devops ops 仓库拥有该 agent；hub 可达性 |
 
 **遥测生产者令牌。** markpost 一侧是它在 hs1 上采集器共享令牌文件里的三条 bearer 令牌行 —— [`otelcol-tokens.yml`](../devops/ansible/otelcol-tokens.yml) 一次性幂等写入全部三个环境的行（`ansible-playbook devops/ansible/otelcol-tokens.yml`；在每个环境的 `otel_otlp_token` 都入 vault 前为绿且跳过）。采集器热加载该文件，无需重启。轮换 = 更新 vault 值（`python3 scripts/vault.py set <env> otel_otlp_token`），再重跑 playbook。

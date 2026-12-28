@@ -3,5 +3,5 @@
 # languages carry equal authority;
 # after editing either side, bring the other along and re-record with:
 #   hdsh pairing record .agents/rfcs/implemented/bug-fix/2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.md
-2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.md: a42e65de6496a45ba396f9c6e941be2e38ac79e5
-2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.zh.md: 92a74a9301b7059034f66cf9f91511af16164e62
+2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.md: 2b95878103fde2126ae19fa7b07536431d58671f
+2026-12-26-logs-queries-carry-a-query-type-the-datasource-reads.zh.md: 19eda3e2be5261edf7414f04dbe874d417a4bdc6

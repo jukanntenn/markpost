@@ -52,9 +52,6 @@
     # is never pointed at a directory still being filled.
     grafana_files:
       - dashboards/markpost/markpost-overview.json
-      - dashboards/markpost/markpost-http.json
-      - dashboards/markpost/markpost-runtime.json
-      - dashboards/markpost/markpost-delivery.json
       - dashboards/markpost.yml
       - alerting/markpost-rules.yaml
 
@@ -155,15 +152,21 @@
         - push
 
     # A retirement is as reviewable as a push: drop the file from the repo and
-    # from grafana_files, and remove it from the platform in the same change —
-    # e.g. for a retired dashboard:
-    # - name: Remove the retired dashboard
-    #   ansible.builtin.file:
-    #     path: "{{ grafana_provisioning_path }}/dashboards/markpost/markpost-old.json"
-    #     state: absent
-    #   tags: push
+    # from grafana_files, and remove it from the platform in the same change.
+    # Grafana deletes a provisioned dashboard whose file is gone at its next
+    # rescan, so the retired dashboards leave the instance with this task.
     # An alert rule is different: Grafana keeps a rule it no longer reads.
     # List its uid under deleteRules in markpost-rules.yaml for one push.
+    - name: Remove the retired dashboards
+      ansible.builtin.file:
+        path: "{{ grafana_provisioning_path }}/dashboards/markpost/{{ item }}"
+        state: absent
+      loop:
+        - markpost-http.json
+        - markpost-runtime.json
+        - markpost-delivery.json
+      tags:
+        - push
 
     - name: Say where to look next
       ansible.builtin.debug:

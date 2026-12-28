@@ -4,6 +4,8 @@ Status: implemented
 
 [English](2026-12-06-grafana-tenant-contract.md) | 中文
 
+被 [markpost 的单一 Grafana 看板](2026-12-28-one-grafana-dashboard.zh.md) 部分取代，即本记录关于看板的决定。该契约的其余部分保留，两条记录交叉链接。
+
 ## 问题
 
 hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时由 devops 仓库重建，存储为空、API 密钥重新签发），其 provisioning 目录下的文件是租户与它交互的唯一接口。Grafana 按名称顺序读取该目录，遇到第一个无效文件即停止；启动时 provisioning 出错会让进程退出，因此一个租户的失误会夺走所有租户的告警（`pkg/services/provisioning/provisioning.go:147-150`）。本仓库没有任何步骤在宣布文件完成之前让它们在 Grafana 上运行过。2026-10-11 的一版租户文件集重建曾记录为已实现，却从未到达 hs1：实例至今评估的是一套 2026-10-04 手写的、没有任何仓库追踪的配置。
@@ -49,7 +51,7 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 
 ### 看板
 
-四个看板——overview、HTTP、runtime、delivery——保留它们已有的 uid，均在 `markpost-*` 命名空间内；每个查询读平台的数据源 uid、钉住 `service.name`，并按 `env` 变量过滤。这个钉住是承重的：存储是共享的，而 `progress` 带着它自己的 `deployment.environment.name` 取值，只按这个标签选择的选择器因此把 progress 的请求速率画成了 markpost 的——请求速率面板上 `production` 名下唯一的序列就是 progress 的。静态检查把每个看板查询都约束在这个钉住上，`env` 变量自己的那条也不例外。provider 设 `folder: markpost` 与 `updateIntervalSeconds: 30`：取值不大于 10 时 Grafana 改为监视文件系统而非轮询，而监视事件不保证能穿过 Docker bind mount。`allowUiUpdates` 为 false——文件是事实来源；不设 `folderUid`：文件夹的 uid 由重建后的实例分配。
+看板保留它已有的 uid，在 `markpost-*` 命名空间内；自[单一 Grafana 看板记录](2026-12-28-one-grafana-dashboard.zh.md)起只有一个看板，布局归该记录；每个查询读平台的数据源 uid、钉住 `service.name`，并按 `env` 变量过滤。这个钉住是承重的：存储是共享的，而 `progress` 带着它自己的 `deployment.environment.name` 取值，只按这个标签选择的选择器因此把 progress 的请求速率画成了 markpost 的——请求速率面板上 `production` 名下唯一的序列就是 progress 的。静态检查把每个看板查询都约束在这个钉住上，`env` 变量自己的那条也不例外。provider 设 `folder: markpost` 与 `updateIntervalSeconds: 30`：取值不大于 10 时 Grafana 改为监视文件系统而非轮询，而监视事件不保证能穿过 Docker bind mount。`allowUiUpdates` 为 false——文件是事实来源；不设 `folderUid`：文件夹的 uid 由重建后的实例分配。
 
 ### 推送与证明
 
@@ -96,7 +98,7 @@ hs1 上的 Grafana 是全体租户共用的一个实例（平台离开 NAS 时�
 - **启动时的共享波及范围。** 任何租户的无效文件仍会在下次启动时夺走所有租户的告警，冒烟约束不了别的租户交付什么；它只约束本项目的文件。
 - **生效不由我们强求。** 告警规则在平台下次应用其 provisioning 时才生效，在那之前实例继续评估它已持有的规则。平台的日志是唯一信号；本仓库既缩短不了这段滞后，也看不见它。
 - **证明需要平台在线。** 冒烟针对平台容器所用的镜像运行，hs1 上的 Grafana 停机或重建中会阻塞推送——这是有意的，因为拿任何别的镜像证明文件什么也证明不了。
-- **文件与后端一起落地。** telemetry-gap 规则与 runtime 看板键在 `go.goroutine.count` 上，静态检查把每条查询点名的指标拿到服务端生成的清单里对照——查询点不到服务端没有发出的指标（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）。
+- **文件与后端一起落地。** telemetry-gap 规则与看板的 Runtime 行键在 `go.goroutine.count` 上，静态检查把每条查询点名的指标拿到服务端生成的清单里对照——查询点不到服务端没有发出的指标（见[断流规则的决定](../bug-fix/2026-12-25-telemetry-gap-rules-key-on-an-emitted-metric.zh.md)）。
 - **带点的指标名假设平台的 collector 把 OTLP 原生转发给 VictoriaMetrics**——经过一层 Prometheus 翻译就会改名，所有查询随之沉寂。
 - **阈值。** 每个阈值都是起点，存储里也没有早于平台迁到 hs1 的历史。
 - **平台侧缺口。** 根策略的默认接收端是 `markpost-alerts`，实例第三个租户的全部告警因此落进 markpost 的通道；实例未设置根 URL，通知里的链接指向 localhost；mailrise 把所有收件人路由到同一个飞书机器人；实例每次启动都从 grafana.com 更新未固定版本的前置插件。以上都属于拥有投递的 devops 仓库。

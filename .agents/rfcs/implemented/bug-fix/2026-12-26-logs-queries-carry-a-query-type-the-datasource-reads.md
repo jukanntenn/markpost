@@ -18,7 +18,7 @@ The number type was never the defect. Both the rule and the panel carried `query
 
 **The ERROR-log-rate rule is a `stats` query, and it evaluates.** Its expression is `service.name:~"markpost(-dev|-staging)?" severity_text:ERROR | stats by (service.name) count() as n` under `queryType: stats`: one series for each service that logged an ERROR in the window. The window is the rule's `relativeTimeRange` — five minutes — which the plugin turns into the query's `start` and `end`. A reduce node takes each series' last value, a threshold node compares it with 10, and `condition` names the threshold. A service with no ERROR record returns no series, and `noDataState: OK` leaves that quiet. The rule is unpaused at warning severity for five minutes; its alert instance carries the service's label, and the summary names it.
 
-**The ERROR-trend panel is a `statsRange` query.** `… | stats by (_time:1m, service.name) count() as n`: one line per service, and a number on every point.
+**The ERROR-trend panel is a `statsRange` query.** `… | stats by (_time:1m, deployment.environment.name) count() as n`: one line per environment, and a number on every point.
 
 ## Verification
 
@@ -41,7 +41,7 @@ The number type was never the defect. Both the rule and the panel carried `query
 
 ## Consequences
 
-The log store is in the alert inventory: ten ERROR records in five minutes from one markpost service page as a warning, and the HTTP dashboard shows the rate per service.
+The log store is in the alert inventory: ten ERROR records in five minutes from one markpost service page as a warning, and the markpost dashboard's Logs row shows the rate per environment.
 
 What it costs and leaves open:
 

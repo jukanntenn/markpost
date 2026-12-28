@@ -18,7 +18,7 @@ Status: implemented
 
 **ERROR 日志速率规则是一条 `stats` 查询，并且它在求值。** 它的表达式是 `service.name:~"markpost(-dev|-staging)?" severity_text:ERROR | stats by (service.name) count() as n`，`queryType: stats`：窗口内每个记录了 ERROR 的服务各一条序列。窗口是规则的 `relativeTimeRange`——五分钟——插件把它变成查询的 `start` 与 `end`。一个 reduce 节点取每条序列的最后一个值，一个 threshold 节点拿它与 10 比较，`condition` 指向 threshold。没有 ERROR 记录的服务不返回序列，`noDataState: OK` 让它保持安静。规则以 warning 级别取消暂停，持续五分钟；它的告警实例带着服务的标签，摘要点名它。
 
-**ERROR 趋势面板是一条 `statsRange` 查询。** `… | stats by (_time:1m, service.name) count() as n`：每个服务一条线，每个点上都是数字。
+**ERROR 趋势面板是一条 `statsRange` 查询。** `… | stats by (_time:1m, deployment.environment.name) count() as n`：每个环境一条线，每个点上都是数字。
 
 ## 验证
 
@@ -41,7 +41,7 @@ Status: implemented
 
 ## 后果
 
-日志库进入了告警清单：某个 markpost 服务五分钟内十条 ERROR 记录，以 warning 叫人；HTTP 看板按服务展示速率。
+日志库进入了告警清单：某个 markpost 服务五分钟内十条 ERROR 记录，以 warning 叫人；markpost 看板的 Logs 行按环境展示速率。
 
 代价与遗留：
 

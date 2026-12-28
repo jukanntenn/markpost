@@ -105,15 +105,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-http
-        panelId: 2
+        dashboardUid: markpost-overview
+        panelId: 12
         noDataState: OK
         execErrState: Alerting
         for: 5m
         annotations:
           summary: 5xx responses are {{printf "%.0f" $values.A.Value}}% of request rate (5m)
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-http/markpost-http
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -165,15 +165,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-http
-        panelId: 2
+        dashboardUid: markpost-overview
+        panelId: 12
         noDataState: OK
         execErrState: Alerting
         for: 2m
         annotations:
           summary: 5xx responses are {{printf "%.0f" $values.A.Value}}% of request rate (2m)
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-http/markpost-http
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: critical
         isPaused: false
@@ -225,15 +225,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-http
-        panelId: 3
+        dashboardUid: markpost-overview
+        panelId: 13
         noDataState: OK
         execErrState: Alerting
         for: 10m
         annotations:
           summary: p95 request duration is {{printf "%.2f" $values.A.Value}}s
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-http/markpost-http
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -285,15 +285,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-http
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 11
         noDataState: OK
         execErrState: Alerting
         for: 10m
         annotations:
           summary: 10m request rate is {{printf "%.0f" $values.A.Value}}% of the hour-ago baseline
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-http/markpost-http
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: critical
         isPaused: false
@@ -350,15 +350,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-delivery
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 21
         noDataState: OK
         execErrState: Alerting
         for: 10m
         annotations:
           summary: delivery queue holds {{printf "%.0f" $values.A.Value}} pending attempts
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-delivery/markpost-delivery
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -410,15 +410,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-delivery
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 21
         noDataState: OK
         execErrState: Alerting
         for: 0m
         annotations:
           summary: delivery queue grew by {{printf "%.0f" $values.A.Value}} pending attempts in 15m
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-delivery/markpost-delivery
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -470,15 +470,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-delivery
-        panelId: 3
+        dashboardUid: markpost-overview
+        panelId: 23
         noDataState: OK
         execErrState: Alerting
         for: 15m
         annotations:
           summary: delivery attempts are failing ({{ $labels.error_category }}) at {{printf "%.2f" $values.A.Value}} per second
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-delivery/markpost-delivery
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -531,14 +531,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-delivery
+        dashboardUid: markpost-overview
+        panelId: 25
         noDataState: OK
         execErrState: Alerting
         for: 15m
         annotations:
           summary: CDN cache-tag purges are failing at {{printf "%.2f" $values.A.Value}} per second
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-delivery/markpost-delivery
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false
@@ -595,15 +596,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-runtime
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 31
         noDataState: OK
         execErrState: Alerting
         for: 0m
         annotations:
           summary: no go.* runtime data from markpost-dev for 10 minutes — the pipeline itself is down
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-runtime/markpost-runtime
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: critical
           env: dev
@@ -656,15 +657,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-runtime
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 31
         noDataState: OK
         execErrState: Alerting
         for: 0m
         annotations:
           summary: no go.* runtime data from markpost-staging for 10 minutes — the pipeline itself is down
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-runtime/markpost-runtime
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: critical
           env: staging
@@ -717,15 +718,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-runtime
-        panelId: 1
+        dashboardUid: markpost-overview
+        panelId: 31
         noDataState: OK
         execErrState: Alerting
         for: 0m
         annotations:
           summary: no go.* runtime data from production for 10 minutes — the pipeline itself is down
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-runtime/markpost-runtime
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: critical
           env: production
@@ -798,15 +799,15 @@ groups:
               settings:
                 mode: dropNN
               type: threshold
-        dashboardUid: markpost-http
-        panelId: 5
+        dashboardUid: markpost-overview
+        panelId: 41
         noDataState: OK
         execErrState: Alerting
         for: 5m
         annotations:
           summary: '{{printf "%.0f" $values.B.Value}} ERROR records in 5 minutes from {{ $labels.service.name }}'
           runbook: https://github.com/jukanntenn/markpost/blob/main/docs/monitoring.md#alert-triage
-          dashboard: /d/markpost-http/markpost-http
+          dashboard: /d/markpost-overview/markpost
         labels:
           severity: warning
         isPaused: false

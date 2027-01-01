@@ -90,6 +90,18 @@ other = "OAuth 授權交換失敗"
 ["error.github_user_fetch_failed"]
 other = "無法取得 GitHub 帳戶資訊"
 
+["error.oidc_not_configured"]
+other = "未設定 OpenID Connect 登入"
+
+["error.oidc_discovery_failed"]
+other = "無法連線至登入提供者"
+
+["error.oidc_id_token_invalid"]
+other = "登入提供者回傳了無效的身分權杖"
+
+["error.oidc_user_fetch_failed"]
+other = "無法從登入提供者取得帳戶資訊"
+
 ["error.password_too_short"]
 other = "密碼至少需要 {{.Min}} 個字元"
 

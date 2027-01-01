@@ -204,6 +204,47 @@
 # user_url = ""
 
 
+# --- OAuth (OpenID Connect) -----------------------------------------------------
+#
+# Sign-in with an OpenID Connect provider — Pocket ID, Authentik, Keycloak,
+# any. The provider's endpoints are read from its discovery document, so the
+# issuer alone identifies it. Leave every field empty (default) for no
+# provider; set issuer_url, client_id and redirect_url together to enable.
+# The provider must allow this markpost's callback URL:
+#     "{public_url}/auth/callback"
+
+[oauth.oidc]
+
+# The provider's issuer: its origin, without a path for Pocket ID.
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__ISSUER_URL  Default: ""
+# issuer_url = "https://id.example.com"
+
+# Client ID of the OIDC client registered at the provider.
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__CLIENT_ID  Default: ""
+# client_id = ""
+
+# Client secret for a confidential client. Leave empty for a public client,
+# which then authenticates with PKCE alone.
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__CLIENT_SECRET  Default: ""
+# client_secret = ""
+
+# URL the provider redirects back to after sign-in.
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__REDIRECT_URL  Default: ""
+# redirect_url = "https://markpost.example.com/auth/callback"
+
+# Label on the sign-in button. Empty shows a generic "OpenID Connect".
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__PROVIDER_NAME  Default: ""
+# provider_name = "Pocket ID"
+
+# Let a first-time sign-in adopt an existing markpost account whose email
+# matches — only when the provider reports that email as verified. Pocket ID
+# reports emails as unverified unless its EMAILS_VERIFIED setting (or the
+# per-user flag) says otherwise. Set false to keep provider accounts
+# separate from password accounts.
+# [OPTIONAL]  Env: MARKPOST_OAUTH__OIDC__LINK_BY_EMAIL  Default: true
+# link_by_email = true
+
+
 # --- JWT -----------------------------------------------------------------------
 #
 # ⚠️  Both signing keys MUST be set in production. Empty values will cause

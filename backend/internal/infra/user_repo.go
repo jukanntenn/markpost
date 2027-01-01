@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"markpost/internal/domain"
@@ -85,7 +86,7 @@ func (r *UserRepository) Create(ctx context.Context, email, username, password s
 		return nil, fmt.Errorf("%s: %w", "Create", domain.ErrUsernameTaken)
 	}
 
-	return r.createWithUniquePostKey(ctx, email, username, password, nil, nil, r.postKeyLength)
+	return r.createWithUniquePostKey(ctx, userSpec{email: email, username: username, password: password}, r.postKeyLength)
 }
 
 // CreateFromGitHub creates a new user from GitHub user data.
@@ -99,7 +100,12 @@ func (r *UserRepository) CreateFromGitHub(ctx context.Context, githubUser *user.
 		return nil, err
 	}
 
-	return r.createWithUniquePostKey(ctx, email, githubUser.Login, "", &githubUser.ID, &githubUser.AvatarURL, r.postKeyLength)
+	return r.createWithUniquePostKey(ctx, userSpec{
+		email:     email,
+		username:  githubUser.Login,
+		githubID:  &githubUser.ID,
+		avatarURL: &githubUser.AvatarURL,
+	}, r.postKeyLength)
 }
 
 // GetOrCreateFromGitHub retrieves or creates a user from GitHub user data.
@@ -114,6 +120,100 @@ func (r *UserRepository) GetOrCreateFromGitHub(ctx context.Context, githubUser *
 	}
 
 	return r.CreateFromGitHub(ctx, githubUser)
+}
+
+// GetByOIDCSubject retrieves a user by their OpenID Connect identity.
+func (r *UserRepository) GetByOIDCSubject(ctx context.Context, issuer, subject string) (*user.User, error) {
+	u, err := findFirst[user.User](ctx, r.db.Where("oidc_issuer = ? AND oidc_sub = ?", issuer, subject), domain.ErrNotFound)
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", "GetByOIDCSubject", err)
+	}
+	return u, nil
+}
+
+// maxUsernameSuffix caps how many "-2", "-3"… candidates a contested
+// username is probed for before the sign-up gives up.
+const maxUsernameSuffix = 100
+
+// CreateFromOIDC provisions a user for a verified OpenID Connect identity.
+// An unrelated account already holding the preferred username gets the new
+// user a numeric suffix. An email another account holds is left off rather
+// than failing the sign-in: the provider did not vouch for it (or the
+// account was not linkable), and the unique index keeps it that way.
+func (r *UserRepository) CreateFromOIDC(ctx context.Context, identity *user.OIDCIdentity) (*user.User, error) {
+	email := identity.Email
+	if err := r.ensureEmailUnique(ctx, email); err != nil {
+		if !errors.Is(err, domain.ErrEmailTaken) {
+			return nil, err
+		}
+		slog.WarnContext(ctx, "oidc sign-up: email is held by another account; provisioning without it",
+			"email", email, "oidc_issuer", identity.Issuer, "oidc_sub", identity.Subject)
+		email = ""
+	}
+
+	for attempt := 0; ; attempt++ {
+		username := identity.Username
+		if attempt > 0 {
+			username = fmt.Sprintf("%s-%d", identity.Username, attempt+1)
+		}
+		exists, err := r.existsByUsername(ctx, username)
+		if err != nil {
+			return nil, err
+		}
+		if exists {
+			if attempt >= maxUsernameSuffix {
+				return nil, fmt.Errorf("CreateFromOIDC: no free username within %d suffixes of %q", maxUsernameSuffix, identity.Username)
+			}
+			continue
+		}
+
+		issuer, subject := identity.Issuer, identity.Subject
+		spec := userSpec{
+			email:      email,
+			username:   username,
+			name:       identity.Name,
+			oidcIssuer: &issuer,
+			oidcSub:    &subject,
+		}
+		if identity.AvatarURL != "" {
+			spec.avatarURL = &identity.AvatarURL
+		}
+		u, err := r.createWithUniquePostKey(ctx, spec, r.postKeyLength)
+		if err == nil {
+			return u, nil
+		}
+		// A concurrent sign-up took the candidate between the check and
+		// the insert: the same identity landing twice resolves to the row
+		// that won, a username race moves on to the next suffix.
+		if current, gerr := r.GetByOIDCSubject(ctx, identity.Issuer, identity.Subject); gerr == nil {
+			return current, nil
+		}
+		if !isUniqueViolation(err) {
+			return nil, err
+		}
+	}
+}
+
+// LinkOIDCSubject binds the OpenID Connect identity to an existing account,
+// filling in the account's email and avatar only where they are empty so a
+// link never overwrites what the user or an admin set.
+func (r *UserRepository) LinkOIDCSubject(ctx context.Context, userID int, identity *user.OIDCIdentity) error {
+	changes := map[string]any{
+		"oidc_issuer": identity.Issuer,
+		"oidc_sub":    identity.Subject,
+		"email":       gorm.Expr("CASE WHEN email = '' THEN ? ELSE email END", identity.Email),
+	}
+	if identity.AvatarURL != "" {
+		changes["avatar_url"] = gorm.Expr("COALESCE(avatar_url, ?)", identity.AvatarURL)
+	}
+	result := r.db.WithContext(ctx).Model(&user.User{}).Where("id = ?", userID).Updates(changes)
+	if result.Error != nil {
+		return fmt.Errorf("LinkOIDCSubject: %w", result.Error)
+	}
+	if result.RowsAffected == 0 {
+		return fmt.Errorf("LinkOIDCSubject: %w", domain.ErrNotFound)
+	}
+	return nil
 }
 
 // ValidatePassword validates a user's password and returns the user if valid.
@@ -311,11 +411,20 @@ func (r *UserRepository) existsByPostKey(ctx context.Context, postKey string) (b
 	return existsBy[user.User](ctx, r.db, "post_key", postKey, "existsByPostKey")
 }
 
-func (r *UserRepository) createWithUniquePostKey(ctx context.Context, email, username, password string, githubID *int64, avatarURL *string, postKeyLength int) (*user.User, error) {
+// userSpec is the creation input shared by every provisioning path; the
+// identity pointers stay nil for a password-only account.
+type userSpec struct {
+	email, username, password, name string
+	githubID                        *int64
+	oidcIssuer, oidcSub             *string
+	avatarURL                       *string
+}
+
+func (r *UserRepository) createWithUniquePostKey(ctx context.Context, spec userSpec, postKeyLength int) (*user.User, error) {
 	const maxRetries = 10
 
 	for range maxRetries {
-		u, err := makeUser(email, username, password, githubID, avatarURL, postKeyLength)
+		u, err := makeUser(spec, postKeyLength)
 		if err != nil {
 			return nil, err
 		}
@@ -337,28 +446,31 @@ func (r *UserRepository) createWithUniquePostKey(ctx context.Context, email, use
 	return nil, fmt.Errorf("createWithUniquePostKey: failed to generate unique post key after %d attempts", maxRetries)
 }
 
-func makeUser(email, username, password string, githubID *int64, avatarURL *string, postKeyLength int) (*user.User, error) {
+func makeUser(spec userSpec, postKeyLength int) (*user.User, error) {
 	postKey, err := utils.GeneratePostKey(postKeyLength)
 	if err != nil {
 		return nil, err
 	}
 
 	var hash string
-	if password != "" {
-		hash, err = utils.HashPassword(password)
+	if spec.password != "" {
+		hash, err = utils.HashPassword(spec.password)
 		if err != nil {
 			return nil, err
 		}
 	}
 
 	u := user.User{
-		Email:     email,
-		Username:  username,
-		Password:  hash,
-		PostKey:   postKey,
-		GitHubID:  githubID,
-		AvatarURL: avatarURL,
-		IsActive:  true,
+		Email:      spec.email,
+		Username:   spec.username,
+		Name:       spec.name,
+		Password:   hash,
+		PostKey:    postKey,
+		GitHubID:   spec.githubID,
+		OIDCIssuer: spec.oidcIssuer,
+		OIDCSub:    spec.oidcSub,
+		AvatarURL:  spec.avatarURL,
+		IsActive:   true,
 	}
 
 	return &u, nil

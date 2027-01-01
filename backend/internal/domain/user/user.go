@@ -24,16 +24,35 @@ type GitHubUser struct {
 	Name      string `json:"name"`
 }
 
+// OIDCIdentity is the verified identity an OpenID Connect provider asserted
+// for a sign-in: (Issuer, Subject) is the stable key, the rest are profile
+// attributes that may change between sign-ins. EmailVerified is the
+// provider's own claim — the only thing that lets an email adopt an
+// existing local account.
+type OIDCIdentity struct {
+	Issuer        string
+	Subject       string
+	Email         string
+	EmailVerified bool
+	Username      string // preferred_username claim
+	Name          string // name claim
+	AvatarURL     string // picture claim
+}
+
 // User represents a user entity.
 type User struct {
-	ID              int     `json:"id" gorm:"primaryKey;autoIncrement"`
-	Email           string  `json:"email" gorm:"unique;not null;default:''"`
-	Username        string  `json:"username" gorm:"unique;not null"`
-	Name            string  `json:"name"`
-	Password        string  `json:"-" gorm:"column:password_hash"`
-	AvatarURL       *string `json:"avatar_url"`
-	PostKey         string  `json:"post_key" gorm:"unique;not null"`
-	GitHubID        *int64  `json:"github_id" gorm:"unique;column:github_id"`
+	ID        int     `json:"id" gorm:"primaryKey;autoIncrement"`
+	Email     string  `json:"email" gorm:"unique;not null;default:''"`
+	Username  string  `json:"username" gorm:"unique;not null"`
+	Name      string  `json:"name"`
+	Password  string  `json:"-" gorm:"column:password_hash"`
+	AvatarURL *string `json:"avatar_url"`
+	PostKey   string  `json:"post_key" gorm:"unique;not null"`
+	GitHubID  *int64  `json:"github_id" gorm:"unique;column:github_id"`
+	// OIDCIssuer/OIDCSub bind the OpenID Connect identity that signs in as
+	// this user; nil on password-only and GitHub-only accounts.
+	OIDCIssuer      *string `json:"oidc_issuer" gorm:"column:oidc_issuer"`
+	OIDCSub         *string `json:"oidc_sub" gorm:"column:oidc_sub"`
 	Role            Role    `json:"role" gorm:"not null;default:'user'"`
 	IsActive        bool    `json:"is_active" gorm:"default:true"`
 	IsEmailVerified bool    `json:"is_email_verified" gorm:"default:false"`

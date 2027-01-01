@@ -332,3 +332,65 @@ func TestLoad_AutoDiscoveryConfigToml(t *testing.T) {
 		t.Fatalf("expected host '127.0.0.1', got %s", cfg.Server.Host)
 	}
 }
+
+// [oauth.oidc] is all-or-nothing: a half-filled block is a misconfiguration
+// the operator must hear about at startup, not a sign-in that fails later.
+func TestLoad_OIDCBlock(t *testing.T) {
+	t.Run("absent means no provider", func(t *testing.T) {
+		ResetForTest()
+		path := writeTestConfig(t)
+		defer func() { _ = os.Remove(path) }()
+
+		if err := Load(path); err != nil {
+			t.Fatalf("Load error: %v", err)
+		}
+		if Get().OAuth.OIDC.Configured() {
+			t.Fatal("an absent [oauth.oidc] block must leave the provider unconfigured")
+		}
+		if !Get().OAuth.OIDC.LinkByEmail {
+			t.Fatal("link_by_email must default to on")
+		}
+	})
+
+	t.Run("complete block from env, issuer without its trailing slash", func(t *testing.T) {
+		ResetForTest()
+		path := writeTestConfig(t)
+		defer func() { _ = os.Remove(path) }()
+		t.Setenv("MARKPOST_OAUTH__OIDC__ISSUER_URL", "https://id.example.com/")
+		t.Setenv("MARKPOST_OAUTH__OIDC__CLIENT_ID", "markpost")
+		t.Setenv("MARKPOST_OAUTH__OIDC__CLIENT_SECRET", "s3cret")
+		t.Setenv("MARKPOST_OAUTH__OIDC__REDIRECT_URL", "https://markpost.example.com/auth/callback")
+		t.Setenv("MARKPOST_OAUTH__OIDC__PROVIDER_NAME", "Pocket ID")
+		t.Setenv("MARKPOST_OAUTH__OIDC__LINK_BY_EMAIL", "false")
+
+		if err := Load(path); err != nil {
+			t.Fatalf("Load error: %v", err)
+		}
+		oidc := Get().OAuth.OIDC
+		if !oidc.Configured() {
+			t.Fatal("a complete block must configure the provider")
+		}
+		if oidc.IssuerURL != "https://id.example.com" {
+			t.Fatalf("issuer_url = %q, want the trailing slash trimmed", oidc.IssuerURL)
+		}
+		if oidc.ProviderName != "Pocket ID" || oidc.LinkByEmail {
+			t.Fatalf("provider_name/link_by_email = %q/%v, want %q/false", oidc.ProviderName, oidc.LinkByEmail, "Pocket ID")
+		}
+	})
+
+	t.Run("partial block fails validation", func(t *testing.T) {
+		ResetForTest()
+		path := writeTestConfig(t)
+		defer func() { _ = os.Remove(path) }()
+		t.Setenv("MARKPOST_OAUTH__OIDC__ISSUER_URL", "https://id.example.com")
+		t.Setenv("MARKPOST_OAUTH__OIDC__CLIENT_ID", "markpost")
+
+		err := Load(path)
+		if err == nil {
+			t.Fatal("expected a partially configured [oauth.oidc] to fail")
+		}
+		if !strings.Contains(err.Error(), "oauth.oidc is partially configured") {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+}

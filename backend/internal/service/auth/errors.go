@@ -66,6 +66,31 @@ var (
 		Message: &i18n.Message{ID: "error.github_user_fetch_failed", Other: "Failed to fetch GitHub account information"},
 	}
 
+	// OpenID Connect error codes. The provider's own error responses come
+	// back as oauth_exchange_failed (a rejected code) or oidc_id_token_invalid
+	// (a token that fails verification); a provider that cannot be reached
+	// is an upstream fault (502), never a client error.
+	ErrOIDCNotConfigured = &service.ErrCode{
+		Value:   "oidc_not_configured",
+		HTTP:    409,
+		Message: &i18n.Message{ID: "error.oidc_not_configured", Other: "OpenID Connect sign-in is not configured"},
+	}
+	ErrOIDCDiscoveryFailed = &service.ErrCode{
+		Value:   "oidc_discovery_failed",
+		HTTP:    502,
+		Message: &i18n.Message{ID: "error.oidc_discovery_failed", Other: "The sign-in provider could not be reached"},
+	}
+	ErrOIDCIDTokenInvalid = &service.ErrCode{
+		Value:   "oidc_id_token_invalid",
+		HTTP:    401,
+		Message: &i18n.Message{ID: "error.oidc_id_token_invalid", Other: "The sign-in provider returned an invalid identity token"},
+	}
+	ErrOIDCUserFetch = &service.ErrCode{
+		Value:   "oidc_user_fetch_failed",
+		HTTP:    502,
+		Message: &i18n.Message{ID: "error.oidc_user_fetch_failed", Other: "Failed to fetch the account information from the sign-in provider"},
+	}
+
 	// C2.1: account-level login lockout (5 consecutive failures → 15 min).
 	// Carries dynamic template data {Minutes, RetryAfter} via service.WithData.
 	ErrAccountLocked = &service.ErrCode{

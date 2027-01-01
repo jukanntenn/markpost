@@ -74,6 +74,7 @@ type CORSConfig struct {
 // OAuthConfig holds OAuth-related configuration.
 type OAuthConfig struct {
 	GitHub GitHubOAuthConfig `mapstructure:"github"`
+	OIDC   OIDCOAuthConfig   `mapstructure:"oidc"`
 }
 
 // GitHubOAuthConfig holds GitHub OAuth configuration.
@@ -84,6 +85,30 @@ type GitHubOAuthConfig struct {
 	AuthURL      string `mapstructure:"auth_url" validate:"omitempty,url"`
 	TokenURL     string `mapstructure:"token_url" validate:"omitempty,url"`
 	UserURL      string `mapstructure:"user_url" validate:"omitempty,url"`
+}
+
+// OIDCOAuthConfig holds the OpenID Connect provider configuration. The
+// provider's endpoints come from its discovery document, so only the issuer
+// identifies it; issuer_url, client_id and redirect_url are all-or-nothing
+// (validated at load). An empty client_secret makes markpost a public client
+// that authenticates with PKCE alone.
+type OIDCOAuthConfig struct {
+	IssuerURL    string `mapstructure:"issuer_url" validate:"omitempty,url"`
+	ClientID     string `mapstructure:"client_id"`
+	ClientSecret string `mapstructure:"client_secret"`
+	RedirectURL  string `mapstructure:"redirect_url" validate:"omitempty,url"`
+	// ProviderName labels the sign-in button; empty falls back to a generic
+	// OpenID Connect label on the frontend.
+	ProviderName string `mapstructure:"provider_name"`
+	// LinkByEmail lets a first-time sign-in adopt an existing local account
+	// whose email matches, and only when the provider reports that email as
+	// verified. Off keeps provider accounts strictly separate.
+	LinkByEmail bool `mapstructure:"link_by_email"`
+}
+
+// Configured reports whether the OIDC provider is set up.
+func (c OIDCOAuthConfig) Configured() bool {
+	return c.IssuerURL != "" && c.ClientID != "" && c.RedirectURL != ""
 }
 
 // JWTConfig holds JWT-related configuration.
@@ -249,6 +274,32 @@ func loadConfig() {
 		loadErr = fmt.Errorf("failed to validate config: %w", err)
 		return
 	}
+
+	if err := validateOIDC(&configInstance.OAuth.OIDC); err != nil {
+		loadErr = err
+		return
+	}
+}
+
+// validateOIDC enforces the all-or-nothing shape of the OIDC provider block
+// and normalizes the issuer: the discovery document's `issuer` and the ID
+// token's `iss` carry no trailing slash (OIDC Core compares `iss` as a plain
+// string), so a slash typed into the config must not become a login failure.
+func validateOIDC(c *OIDCOAuthConfig) error {
+	c.IssuerURL = strings.TrimRight(strings.TrimSpace(c.IssuerURL), "/")
+	set := map[string]bool{}
+	for name, v := range map[string]string{
+		"issuer_url": c.IssuerURL, "client_id": c.ClientID, "redirect_url": c.RedirectURL,
+	} {
+		set[name] = v != ""
+	}
+	if !set["issuer_url"] && !set["client_id"] && !set["redirect_url"] {
+		return nil
+	}
+	if !set["issuer_url"] || !set["client_id"] || !set["redirect_url"] {
+		return fmt.Errorf("oauth.oidc is partially configured: issuer_url, client_id and redirect_url must be set together")
+	}
+	return nil
 }
 
 // Load loads the configuration from the specified path.
@@ -312,6 +363,14 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("oauth.github.auth_url", "")
 	v.SetDefault("oauth.github.token_url", "")
 	v.SetDefault("oauth.github.user_url", "")
+	// Registered so AutomaticEnv can resolve MARKPOST_OAUTH__OIDC__* (an absent
+	// [oauth.oidc] section means "no OIDC provider").
+	v.SetDefault("oauth.oidc.issuer_url", "")
+	v.SetDefault("oauth.oidc.client_id", "")
+	v.SetDefault("oauth.oidc.client_secret", "")
+	v.SetDefault("oauth.oidc.redirect_url", "")
+	v.SetDefault("oauth.oidc.provider_name", "")
+	v.SetDefault("oauth.oidc.link_by_email", true)
 	v.SetDefault("jwt.access_signing_key", "")
 	v.SetDefault("jwt.refresh_signing_key", "")
 	v.SetDefault("jwt.access_token_expire", "24h")

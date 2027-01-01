@@ -399,6 +399,13 @@ func serve(configPath string) {
 		slog.Error("OAuth state store disabled", "error", err)
 	}
 	authSvc = authSvc.WithVIPStrategy(settingsRepo)
+	authSvc = authSvc.WithOIDC(
+		cfg.OAuth.OIDC.IssuerURL,
+		cfg.OAuth.OIDC.ClientID,
+		cfg.OAuth.OIDC.ClientSecret,
+		cfg.OAuth.OIDC.RedirectURL,
+		cfg.OAuth.OIDC.LinkByEmail,
+	)
 
 	slog.Info("initializing first admin user", "username", cfg.Admin.InitialUsername)
 	if err := authSvc.InitializeFirstAdmin(context.Background(), cfg.Admin.InitialUsername); err != nil {
@@ -579,8 +586,11 @@ func SetupRoutes(r *gin.Engine, deliverySvc *deliverysvc.Service, adminSvc *admi
 
 	oauthGroup := apiV1.Group("/oauth")
 	{
+		oauthGroup.GET("/providers", v1.ListProviders(authSvc))
 		oauthGroup.GET("/url", v1.GenerateGitHubOAuthURL(authSvc))
 		oauthGroup.POST("/login", middleware.RateLimitByIP(loginLimiter), v1.LoginGitHub(authSvc))
+		oauthGroup.GET("/oidc/url", v1.GenerateOIDCOAuthURL(authSvc))
+		oauthGroup.POST("/oidc/login", middleware.RateLimitByIP(loginLimiter), v1.LoginOIDC(authSvc))
 	}
 
 	authGroup := apiV1.Group("/auth")

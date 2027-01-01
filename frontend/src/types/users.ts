@@ -10,7 +10,10 @@ export interface AdminUser {
   email: string
   is_email_verified: boolean
   github_id: number | null
-  // Set only for users created via GitHub OAuth (the GitHub avatar).
+  // The OpenID Connect identity the account is bound to, when it is.
+  oidc_issuer: string | null
+  oidc_subject: string | null
+  // Set by GitHub OAuth and OpenID Connect sign-in (the provider's avatar).
   avatar_url: string | null
   role: UserRole
   is_active: boolean

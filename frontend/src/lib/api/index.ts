@@ -12,5 +12,6 @@ export {
   postKeyKeys,
   meKeys,
   sessionsKeys,
+  oauthKeys,
   invalidateKey,
 } from './query-keys'

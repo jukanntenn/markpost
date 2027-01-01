@@ -95,3 +95,9 @@ export const sessionsKeys = {
   all: () => ['auth', 'sessions'] as const,
   current: () => [...sessionsKeys.all()] as const,
 }
+
+// Sign-in providers the deployment offers (GET /oauth/providers).
+export const oauthKeys = {
+  all: () => ['oauth'] as const,
+  providers: () => [...oauthKeys.all(), 'providers'] as const,
+}

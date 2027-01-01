@@ -5,15 +5,14 @@ import { useSearchParams, useRouter } from 'next/navigation'
 import { useTranslations } from 'next-intl'
 import { useAuthStore } from '@/stores/auth'
 import { authApi, ApiError, ApiErrorCodes } from '@/lib/api'
-import {
-  consumeExpectedOAuthState,
-  consumeOAuthNext,
-} from '@/hooks/useGitHubOAuth'
+import { consumeExpectedOAuthState, consumeOAuthNext } from '@/hooks/useOAuth'
 import { Spinner } from '@/components/ui/spinner'
 import { safeNext } from '@/utils/safe-next'
 
 // LoginCallbackPage handles the same-page OAuth redirect callback (auth.md §7,
-// B1 场景 B2)。失败路径带 ?error=<code> 回 /login 显示（错误透传）；
+// B1 场景 B2) for every provider — they all return to this one route, and
+// the provider the sign-in started with decides which endpoint completes it.
+// 失败路径带 ?error=<code> 回 /login 显示（错误透传）；
 // 用户拒绝授权（access_denied）→ 静默 /login 不显示错误。
 export default function LoginCallbackPage() {
   const searchParams = useSearchParams()
@@ -29,8 +28,11 @@ export default function LoginCallbackPage() {
     const code = searchParams.get('code')
     const state = searchParams.get('state')
     const error = searchParams.get('error')
+    // OpenID Connect providers tag the callback with their issuer (RFC 9207);
+    // the backend checks it against the configured one.
+    const iss = searchParams.get('iss')
 
-    // GitHub 返回 error：access_denied = 用户主动取消，静默回登录页。
+    // Provider 返回 error：access_denied = 用户主动取消，静默回登录页。
     if (error) {
       router.replace(
         error === 'access_denied'
@@ -46,14 +48,14 @@ export default function LoginCallbackPage() {
     }
 
     // 前端二次校验 state（后端是主防线）。
-    const expectedState = consumeExpectedOAuthState()
-    if (state !== expectedState) {
+    const attempt = consumeExpectedOAuthState()
+    if (state !== attempt?.state) {
       router.replace('/login?error=invalid_state')
       return
     }
 
     authApi
-      .loginWithGitHub(code, state)
+      .loginWithOAuth(attempt.provider, code, state, iss)
       .then((data) => {
         setAuth(data.token, data.user, data.refresh_token)
         // B1.2 #4 intended-URL：登录成功跳回 OAuth 发起前所在页。

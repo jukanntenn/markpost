@@ -91,15 +91,17 @@
   "login": {
     "title": "markpost にログイン",
     "subtitle": "認証情報を入力して続行",
+    "subtitleSso": "続行方法を選択してください",
     "username": "ユーザー名",
     "usernamePlaceholder": "ユーザー名を入力",
     "password": "パスワード",
     "passwordPlaceholder": "パスワードを入力",
     "loginButton": "ログイン",
     "signingIn": "ログイン中...",
-    "or": "または",
-    "githubLogin": "GitHub で続行",
-    "processingGitHubLogin": "GitHub ログインを処理中...",
+    "orUsePassword": "またはパスワードでログイン",
+    "continueWith": "{provider} で続行",
+    "openidConnect": "OpenID Connect",
+    "processingProviderLogin": "{provider} に接続中…",
     "sessionExpired": "セッションが期限切れです。もう一度ログインしてください。",
     "showPassword": "パスワードを表示",
     "hidePassword": "パスワードを隠す",
@@ -111,19 +113,24 @@
       "invalid_credentials": "ユーザー名またはパスワードが正しくありません",
       "user_disabled": "このアカウントは無効化されています。必要があれば管理者に連絡してください。",
       "internal": "ログインサービスは一時的に利用できません。しばらくしてから再試行してください。",
-      "network": "サーバーに接続できません。ネットワーク接続を確認してください。"
+      "network": "サーバーに接続できません。ネットワーク接続を確認してください。",
+      "oauth_failed": "プロバイダーでのログインに失敗しました。もう一度お試しください。"
     },
-    "oauthError": "GitHub ログインを開始できませんでした。しばらくしてから再試行してください。"
+    "oauthError": "ログインを開始できませんでした。しばらくしてから再試行してください。"
   },
   "loginCallback": {
     "loading": "ログインを完了しています...",
     "errors": {
-      "missing_state": "GitHub 認証情報が不足しています。もう一度ログインしてください。",
-      "missing_code": "GitHub 認証情報が不足しています。もう一度ログインしてください。",
+      "missing_state": "認証情報が不足しています。もう一度ログインしてください。",
+      "missing_code": "認証情報が不足しています。もう一度ログインしてください。",
       "invalid_state": "ログインセッションが期限切れです。もう一度お試しください。",
-      "oauth_exchange_failed": "GitHub 認証に失敗しました。再試行するか管理者に連絡してください。",
+      "oauth_exchange_failed": "認証に失敗しました。再試行するか管理者に連絡してください。",
       "github_user_fetch_failed": "GitHub アカウント情報を取得できませんでした。しばらくしてから再試行してください。",
-      "timeout": "GitHub ログインがタイムアウトしました。もう一度お試しください。"
+      "oidc_not_configured": "このサインインプロバイダーはこのインスタンスで設定されていません。管理者に連絡してください。",
+      "oidc_discovery_failed": "サインインプロバイダーに接続できませんでした。しばらくしてから再試行してください。",
+      "oidc_id_token_invalid": "サインインプロバイダーが無効な ID を返しました。もう一度お試しください。",
+      "oidc_user_fetch_failed": "サインインプロバイダーからアカウント情報を取得できませんでした。しばらくしてから再試行してください。",
+      "timeout": "ログインがタイムアウトしました。もう一度お試しください。"
     }
   },
   "me": {
@@ -231,7 +238,7 @@
     "password": {
       "current": "現在のパスワード",
       "currentPlaceholder": "現在のパスワードを入力",
-      "currentHelp": "GitHub でログインしていてパスワードを設定したことがない場合は空のままにできます",
+      "currentHelp": "プロバイダーでログインしていてパスワードを設定したことがない場合は空のままにできます",
       "new": "新しいパスワード",
       "newPlaceholder": "新しいパスワードを入力",
       "confirm": "新しいパスワードを確認",
@@ -428,7 +435,7 @@
     "id": "ID",
     "username": "ユーザー名",
     "email": "メール",
-    "githubId": "GitHub",
+    "signIn": "サインイン方法",
     "role": "役割",
     "roleAdmin": "管理者",
     "roleUser": "一般ユーザー",
@@ -558,8 +565,9 @@
         "historyViewAll": "すべて見る",
         "fullName": "フルネーム",
         "emailUnbound": "未連携",
-        "githubUnbound": "未連携",
+        "providerUnbound": "未連携",
         "githubLinked": "#{id} として連携",
+        "oidcLinked": "{issuer} に連携",
         "postKey": "Post Key",
         "copyPostKey": "Post Key をコピー",
         "postKeyCopied": "Post Key をコピーしました",

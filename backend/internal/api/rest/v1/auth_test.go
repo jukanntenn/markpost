@@ -410,6 +410,9 @@ type mockAuthServiceForGitHub struct {
 func (m *mockAuthServiceForGitHub) LoginWithGitHub(_ context.Context, _, _ string) (*user.User, *auth.JWTTokenPair, error) {
 	return m.u, m.tokens, m.err
 }
+func (m *mockAuthServiceForGitHub) LoginWithOIDC(_ context.Context, _, _, _ string) (*user.User, *auth.JWTTokenPair, error) {
+	return m.u, m.tokens, m.err
+}
 func (m *mockAuthServiceForGitHub) LoginWithEmail(_ context.Context, _, _ string) (*user.User, *auth.JWTTokenPair, error) {
 	return nil, nil, nil
 }

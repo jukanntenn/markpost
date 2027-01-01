@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"markpost/internal/apierr"
+	"markpost/internal/config"
 	"markpost/internal/domain/user"
 	"markpost/internal/middleware"
 	"markpost/internal/service/auth"
@@ -36,9 +37,64 @@ func GenerateGitHubOAuthURL(authSvc GitHubAuthURLGenerator) gin.HandlerFunc {
 	}
 }
 
+// OIDCAuthURLGenerator defines the interface for generating the OpenID
+// Connect provider's authorization URL.
+type OIDCAuthURLGenerator interface {
+	GenerateOIDCAuthURL(ctx context.Context) (url, state string, err error)
+}
+
+// GenerateOIDCOAuthURL godoc
+// @Summary Get the OpenID Connect provider's authorization URL
+// @Tags oauth
+// @Produce json
+// @Success 200 {object} OAuthURLResponse
+// @Failure 409 {object} apierr.ErrorResponse
+// @Failure 502 {object} apierr.ErrorResponse
+// @Router /api/v1/oauth/oidc/url [get]
+func GenerateOIDCOAuthURL(authSvc OIDCAuthURLGenerator) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		url, state, err := authSvc.GenerateOIDCAuthURL(c.Request.Context())
+		if err != nil {
+			apierr.RespondError(c, err)
+			return
+		}
+		c.JSON(http.StatusOK, OAuthURLResponse{URL: url, State: state})
+	}
+}
+
+// ProviderLister lists the sign-in providers the instance offers.
+type ProviderLister interface {
+	Providers() []auth.Provider
+}
+
+// ListProviders godoc
+// @Summary List sign-in providers and whether each is configured
+// @Tags oauth
+// @Produce json
+// @Success 200 {object} ProvidersResponse
+// @Router /api/v1/oauth/providers [get]
+func ListProviders(authSvc ProviderLister) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		providerName := config.Get().OAuth.OIDC.ProviderName
+		resp := ProvidersResponse{}
+		for _, p := range authSvc.Providers() {
+			item := ProviderResponse{ID: p.ID, Configured: p.Configured}
+			switch p.ID {
+			case "github":
+				item.Name = "GitHub"
+			case "oidc":
+				item.Name = providerName
+			}
+			resp.Providers = append(resp.Providers, item)
+		}
+		c.JSON(http.StatusOK, resp)
+	}
+}
+
 // AuthService defines the interface for authentication operations.
 type AuthService interface {
 	LoginWithGitHub(ctx context.Context, code, state string) (*user.User, *auth.JWTTokenPair, error)
+	LoginWithOIDC(ctx context.Context, code, state, iss string) (*user.User, *auth.JWTTokenPair, error)
 	LoginWithEmail(ctx context.Context, username, password string) (*user.User, *auth.JWTTokenPair, error)
 	RefreshToken(ctx context.Context, refreshToken string) (*user.User, *auth.JWTTokenPair, error)
 	Logout(ctx context.Context, accessToken string) error
@@ -74,6 +130,29 @@ func LoginGitHub(authSvc AuthService) gin.HandlerFunc {
 			return
 		}
 		u, tokens, err := authSvc.LoginWithGitHub(c.Request.Context(), req.Code, req.State)
+		writeAuthResult(c, u, tokens, err)
+	}
+}
+
+// LoginOIDC godoc
+// @Summary Login with an OpenID Connect authorization code
+// @Tags oauth
+// @Accept json
+// @Produce json
+// @Param body body OIDCLoginRequest true "OpenID Connect code, state and the echoed issuer"
+// @Success 200 {object} AuthResponse
+// @Failure 400 {object} apierr.ErrorResponse
+// @Failure 401 {object} apierr.ErrorResponse
+// @Failure 409 {object} apierr.ErrorResponse
+// @Failure 502 {object} apierr.ErrorResponse
+// @Router /api/v1/oauth/oidc/login [post]
+func LoginOIDC(authSvc AuthService) gin.HandlerFunc {
+	return func(c *gin.Context) {
+		var req OIDCLoginRequest
+		if !bindJSON(c, &req) {
+			return
+		}
+		u, tokens, err := authSvc.LoginWithOIDC(c.Request.Context(), req.Code, req.State, req.Iss)
 		writeAuthResult(c, u, tokens, err)
 	}
 }

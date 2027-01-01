@@ -91,15 +91,17 @@
   "login": {
     "title": "登录 markpost",
     "subtitle": "输入你的凭据继续",
+    "subtitleSso": "选择登录方式",
     "username": "用户名",
     "usernamePlaceholder": "输入用户名",
     "password": "密码",
     "passwordPlaceholder": "输入密码",
     "loginButton": "登录",
     "signingIn": "登录中...",
-    "or": "或",
-    "githubLogin": "使用 GitHub 继续",
-    "processingGitHubLogin": "正在处理 GitHub 登录...",
+    "orUsePassword": "或使用密码登录",
+    "continueWith": "使用 {provider} 继续",
+    "openidConnect": "OpenID Connect",
+    "processingProviderLogin": "正在连接 {provider}…",
     "sessionExpired": "登录已过期，请重新登录",
     "showPassword": "显示密码",
     "hidePassword": "隐藏密码",
@@ -111,19 +113,24 @@
       "invalid_credentials": "用户名或密码不正确",
       "user_disabled": "账号已被停用，如需帮助请联系管理员",
       "internal": "登录服务暂时不可用，请稍后重试",
-      "network": "无法连接到服务器，请检查网络连接"
+      "network": "无法连接到服务器，请检查网络连接",
+      "oauth_failed": "第三方登录失败，请重试"
     },
-    "oauthError": "无法发起 GitHub 登录，请稍后重试"
+    "oauthError": "无法发起登录，请稍后重试"
   },
   "loginCallback": {
     "loading": "正在完成登录...",
     "errors": {
-      "missing_state": "GitHub 授权信息缺失，请重新登录",
-      "missing_code": "GitHub 授权信息缺失，请重新登录",
+      "missing_state": "授权信息缺失，请重新登录",
+      "missing_code": "授权信息缺失，请重新登录",
       "invalid_state": "登录会话已过期，请重新尝试",
-      "oauth_exchange_failed": "GitHub 授权失败，请重试或联系管理员",
+      "oauth_exchange_failed": "授权失败，请重试或联系管理员",
       "github_user_fetch_failed": "无法获取 GitHub 账号信息，请稍后重试",
-      "timeout": "GitHub 登录超时，请重试"
+      "oidc_not_configured": "本实例尚未配置该登录提供商，请联系管理员",
+      "oidc_discovery_failed": "无法连接登录提供商，请稍后重试",
+      "oidc_id_token_invalid": "登录提供商返回了无效的身份信息，请重试",
+      "oidc_user_fetch_failed": "无法从登录提供商获取账号信息，请稍后重试",
+      "timeout": "登录超时，请重试"
     }
   },
   "me": {
@@ -231,7 +238,7 @@
     "password": {
       "current": "当前密码",
       "currentPlaceholder": "输入当前密码",
-      "currentHelp": "若通过 GitHub 登录且从未设置密码，可留空",
+      "currentHelp": "若通过第三方登录且从未设置密码，可留空",
       "new": "新密码",
       "newPlaceholder": "输入新密码",
       "confirm": "确认新密码",
@@ -428,7 +435,7 @@
     "id": "ID",
     "username": "用户名",
     "email": "邮箱",
-    "githubId": "GitHub",
+    "signIn": "登录方式",
     "role": "角色",
     "roleAdmin": "管理员",
     "roleUser": "普通用户",
@@ -558,8 +565,9 @@
         "historyViewAll": "查看全部",
         "fullName": "全名",
         "emailUnbound": "未绑定",
-        "githubUnbound": "未绑定",
+        "providerUnbound": "未绑定",
         "githubLinked": "已绑定 #{id}",
+        "oidcLinked": "已绑定 {issuer}",
         "postKey": "Post Key",
         "copyPostKey": "复制 Post Key",
         "postKeyCopied": "Post Key 已复制",

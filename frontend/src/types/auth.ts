@@ -40,6 +40,23 @@ export interface OAuthUrlResponse {
   state: string
 }
 
+// Sign-in providers as GET /api/v1/oauth/providers announces them. `github`
+// is the GitHub OAuth app; `oidc` is the configured OpenID Connect provider
+// (Pocket ID and any other), whose button label is the configured name.
+export type OAuthProviderId = 'github' | 'oidc'
+
+export interface OAuthProvider {
+  id: OAuthProviderId
+  // The configured display name; empty for `oidc` when none is configured,
+  // in which case the UI supplies a generic label.
+  name: string
+  configured: boolean
+}
+
+export interface OAuthProvidersResponse {
+  providers: OAuthProvider[]
+}
+
 export interface LogoutResponse {
   message: string
 }

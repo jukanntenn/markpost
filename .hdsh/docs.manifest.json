@@ -41,6 +41,8 @@
     "docs/monitoring.md": 1980,
     "docs/email-notifications.md": 840,
     "docs/agent-loop-runbook.md": 970,
-    "docs/mcp.md": 420
+    "docs/mcp.md": 420,
+    "docs/oidc.md": 1000,
+    "docs/oidc.zh.md": 340
   }
 }

@@ -7,6 +7,7 @@ import (
 
 	"markpost/internal/domain"
 
+	"github.com/jackc/pgx/v5/pgconn"
 	"gorm.io/gorm"
 )
 
@@ -15,6 +16,14 @@ func mapNotFound(err error, notFound error) error {
 		return notFound
 	}
 	return err
+}
+
+// isUniqueViolation reports whether err is PostgreSQL's unique-constraint
+// violation (SQLSTATE 23505) — a race between a uniqueness check and the
+// insert, which the caller can resolve by re-reading or retrying.
+func isUniqueViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == "23505"
 }
 
 func findFirst[T any](ctx context.Context, query *gorm.DB, notFound error) (*T, error) {

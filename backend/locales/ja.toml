@@ -90,6 +90,18 @@ other = "OAuth 認可交換に失敗しました"
 ["error.github_user_fetch_failed"]
 other = "GitHub アカウント情報の取得に失敗しました"
 
+["error.oidc_not_configured"]
+other = "OpenID Connect サインインは設定されていません"
+
+["error.oidc_discovery_failed"]
+other = "サインインプロバイダーに接続できません"
+
+["error.oidc_id_token_invalid"]
+other = "サインインプロバイダーが無効な ID トークンを返しました"
+
+["error.oidc_user_fetch_failed"]
+other = "サインインプロバイダーからアカウント情報を取得できませんでした"
+
 ["error.password_too_short"]
 other = "パスワードは {{.Min}} 文字以上でなければなりません"
 

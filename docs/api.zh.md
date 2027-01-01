@@ -6,13 +6,13 @@ markpost 在 `/api/v1` 下提供 REST API，风格对齐 [GitHub REST API](https
 
 ## URL 设计
 
-| 模式           | 规则          | 示例                                                                                     |
-| -------------- | ------------- | ---------------------------------------------------------------------------------------- |
-| 集合           | 复数名词      | `/posts`、`/delivery/channels`、`/admin/users`                                           |
-| 单例 / 服务    | 单数名词      | `/post-key`、`/health`、`/oauth`、`/auth`                                                |
-| 嵌套           | 表达从属关系  | `/delivery/channels/:id`、`/admin/delivery/channels`                                     |
-| admin 命名空间 | `/admin` 前缀 | delivery 域的管理端点嵌套在 `/admin/delivery/*` 下                                       |
-| 功能端点       | 动词命名空间  | `/auth/*`（login、refresh、logout、change-password、sessions）、`/oauth/*`（url、login） |
+| 模式           | 规则          | 示例                                                                                                                      |
+| -------------- | ------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| 集合           | 复数名词      | `/posts`、`/delivery/channels`、`/admin/users`                                                                            |
+| 单例 / 服务    | 单数名词      | `/post-key`、`/health`、`/oauth`、`/auth`                                                                                 |
+| 嵌套           | 表达从属关系  | `/delivery/channels/:id`、`/admin/delivery/channels`                                                                      |
+| admin 命名空间 | `/admin` 前缀 | delivery 域的管理端点嵌套在 `/admin/delivery/*` 下                                                                        |
+| 功能端点       | 动词命名空间  | `/auth/*`（login、refresh、logout、change-password、sessions）、`/oauth/*`（providers、url、login、oidc/url、oidc/login） |
 
 每个路径段都是 kebab-case（`/post-key`、`/change-password`）。REST API 通过路径版本化，位于 `/api/v1` 下；破坏性修订将使用 `/api/v2`。
 

@@ -11,11 +11,21 @@ type Repository interface {
 	GetByPostKey(ctx context.Context, postKey string) (*User, error)
 	GetByID(ctx context.Context, id int) (*User, error)
 	GetByGitHubID(ctx context.Context, githubID int64) (*User, error)
+	// GetByOIDCSubject retrieves a user by their OpenID Connect identity.
+	GetByOIDCSubject(ctx context.Context, issuer, subject string) (*User, error)
 	GetByUsername(ctx context.Context, username string) (*User, error)
 	GetByEmail(ctx context.Context, email string) (*User, error)
 	Create(ctx context.Context, email, username, password string) (*User, error)
 	CreateFromGitHub(ctx context.Context, githubUser *GitHubUser) (*User, error)
 	GetOrCreateFromGitHub(ctx context.Context, githubUser *GitHubUser) (*User, error)
+	// CreateFromOIDC provisions a user for a verified OpenID Connect
+	// identity. A username held by an unrelated account gets a numeric
+	// suffix, and an email held by another account is left off the new user
+	// rather than failing the sign-in (the unique index still protects it).
+	CreateFromOIDC(ctx context.Context, identity *OIDCIdentity) (*User, error)
+	// LinkOIDCSubject binds the OpenID Connect identity to an existing
+	// account, filling in the account's email and avatar only where empty.
+	LinkOIDCSubject(ctx context.Context, userID int, identity *OIDCIdentity) error
 	ValidatePassword(ctx context.Context, username, password string) (*User, error)
 	SetPassword(ctx context.Context, userID int, password string) error
 	// BumpTokenVersion increments token_version — the single primitive behind

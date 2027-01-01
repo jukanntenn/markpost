@@ -77,7 +77,7 @@ type PostKeyResponse struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-// OAuthURLResponse represents the response containing a GitHub OAuth authorization URL.
+// OAuthURLResponse represents the response containing a provider's OAuth authorization URL.
 type OAuthURLResponse struct {
 	URL   string `json:"url"`
 	State string `json:"state"`
@@ -87,6 +87,29 @@ type OAuthURLResponse struct {
 type GitHubLoginRequest struct {
 	Code  string `json:"code" binding:"required"`
 	State string `json:"state" binding:"required"`
+}
+
+// OIDCLoginRequest represents the request body for OpenID Connect login.
+// Iss is the issuer the provider echoed into the callback (RFC 9207); it
+// is optional because a provider may not send one.
+type OIDCLoginRequest struct {
+	Code  string `json:"code" binding:"required"`
+	State string `json:"state" binding:"required"`
+	Iss   string `json:"iss"`
+}
+
+// ProvidersResponse lists the sign-in providers the instance offers.
+type ProvidersResponse struct {
+	Providers []ProviderResponse `json:"providers"`
+}
+
+// ProviderResponse is one sign-in provider as the login page renders it.
+// Name is the configured display name; the frontend supplies a generic
+// label when it is empty.
+type ProviderResponse struct {
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Configured bool   `json:"configured"`
 }
 
 // UsernameLoginRequest represents the request body for username and password login.
@@ -343,6 +366,8 @@ type AdminUserItem struct {
 	Email           string     `json:"email"`
 	IsEmailVerified bool       `json:"is_email_verified"`
 	GitHubID        *int64     `json:"github_id"`
+	OIDCIssuer      *string    `json:"oidc_issuer"`
+	OIDCSubject     *string    `json:"oidc_subject"`
 	AvatarURL       *string    `json:"avatar_url"`
 	Role            string     `json:"role"`
 	IsActive        bool       `json:"is_active"`
@@ -361,6 +386,8 @@ func newAdminUserItem(u user.User) AdminUserItem {
 		Email:           u.Email,
 		IsEmailVerified: u.IsEmailVerified,
 		GitHubID:        u.GitHubID,
+		OIDCIssuer:      u.OIDCIssuer,
+		OIDCSubject:     u.OIDCSub,
 		AvatarURL:       u.AvatarURL,
 		Role:            string(u.Role),
 		IsActive:        u.IsActive,

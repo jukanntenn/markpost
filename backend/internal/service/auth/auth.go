@@ -22,12 +22,23 @@ import (
 	"golang.org/x/oauth2"
 )
 
-// oauthStateEntry bundles the PKCE verifier and creation time stored against
-// an OAuth state value. See auth.md §3.4-3.5.
+// oauthStateEntry bundles what a single sign-in attempt stores against its
+// OAuth state value: the PKCE verifier, the OpenID Connect nonce (GitHub
+// leaves it empty), the provider the sign-in started with — so a callback
+// can only be completed at the provider that issued it — and the creation
+// time. See auth.md §3.4-3.5.
 type oauthStateEntry struct {
 	Verifier  string
+	Nonce     string
+	Provider  string
 	CreatedAt time.Time
 }
+
+// Sign-in providers as named in the state entry and the API paths.
+const (
+	providerGitHub = "github"
+	providerOIDC   = "oidc"
+)
 
 // OAuthStateStore is the port for storing OAuth state→verifier entries with a
 // TTL and one-time consumption. Backed by ristretto in the composition root.
@@ -88,6 +99,12 @@ type Service struct {
 	initialPassword string               // Password for the initial admin user (created on first startup)
 	attempts        *LoginAttemptTracker // C2.1 层 B：账号级登录失败锁定
 	metrics         Metrics
+
+	// OpenID Connect provider; nil when none is configured. It carries the
+	// client registration and resolves the provider's endpoints from
+	// discovery on first use.
+	oidc            *oidcProvider
+	oidcLinkByEmail bool
 }
 
 // Option configures a Service.
@@ -148,6 +165,43 @@ func (s *Service) WithUserURL(url string) *Service {
 	return s
 }
 
+// WithOIDC registers an OpenID Connect provider. An empty issuer leaves the
+// provider unconfigured and the OIDC endpoints answer oidc_not_configured.
+// An empty client secret makes markpost a public client (PKCE only).
+func (s *Service) WithOIDC(issuer, clientID, clientSecret, redirectURL string, linkByEmail bool) *Service {
+	if issuer == "" {
+		return s
+	}
+	s.oidc = newOIDCProvider(issuer, clientID, clientSecret, redirectURL)
+	s.oidcLinkByEmail = linkByEmail
+	return s
+}
+
+// OIDCConfigured reports whether an OpenID Connect provider is registered.
+func (s *Service) OIDCConfigured() bool {
+	return s.oidc != nil
+}
+
+// GitHubConfigured reports whether GitHub OAuth has a client registered.
+func (s *Service) GitHubConfigured() bool {
+	return s.oauth != nil && s.oauth.ClientID != ""
+}
+
+// Providers lists the sign-in providers this instance offers, in the order
+// the login page shows them.
+func (s *Service) Providers() []Provider {
+	return []Provider{
+		{ID: providerOIDC, Configured: s.OIDCConfigured()},
+		{ID: providerGitHub, Configured: s.GitHubConfigured()},
+	}
+}
+
+// Provider is one sign-in provider as announced to the login page.
+type Provider struct {
+	ID         string
+	Configured bool
+}
+
 // oauthStateTTL is how long a state→verifier entry remains consumable. The
 // 10-minute window covers the user completing GitHub authorization. auth.md §3.5.
 const oauthStateTTL = 10 * time.Minute
@@ -173,7 +227,7 @@ func (s *Service) GenerateGitHubAuthURL(_ context.Context) (url, state string, e
 	verifier := oauth2.GenerateVerifier()
 	authURL := s.oauth.AuthCodeURL(state, oauth2.S256ChallengeOption(verifier))
 
-	s.stateStore.Save(state, oauthStateEntry{Verifier: verifier, CreatedAt: time.Now()}, oauthStateTTL)
+	s.stateStore.Save(state, oauthStateEntry{Verifier: verifier, Provider: providerGitHub, CreatedAt: time.Now()}, oauthStateTTL)
 	return authURL, state, nil
 }
 
@@ -202,7 +256,7 @@ func (s *Service) loginWithGitHub(ctx context.Context, code, state string) (*use
 		return nil, nil, service.New(ErrMissingCode, "code is required")
 	}
 
-	entry, ok := s.stateStore.Consume(state)
+	entry, ok := s.consumeState(state, providerGitHub)
 	if !ok {
 		return nil, nil, service.New(ErrInvalidState, "state is invalid, expired, or already used")
 	}

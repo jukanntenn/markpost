@@ -91,15 +91,17 @@
   "login": {
     "title": "Sign in to markpost",
     "subtitle": "Enter your credentials to continue",
+    "subtitleSso": "Choose how you'd like to continue",
     "username": "Username",
     "usernamePlaceholder": "Enter username",
     "password": "Password",
     "passwordPlaceholder": "Enter password",
     "loginButton": "Sign in",
     "signingIn": "Signing in...",
-    "or": "or",
-    "githubLogin": "Continue with GitHub",
-    "processingGitHubLogin": "Processing GitHub login...",
+    "orUsePassword": "or sign in with your password",
+    "continueWith": "Continue with {provider}",
+    "openidConnect": "OpenID Connect",
+    "processingProviderLogin": "Connecting to {provider}…",
     "sessionExpired": "Your session has expired. Please sign in again.",
     "showPassword": "Show password",
     "hidePassword": "Hide password",
@@ -111,19 +113,24 @@
       "invalid_credentials": "Incorrect username or password",
       "user_disabled": "This account has been disabled. Contact your administrator if you need help.",
       "internal": "Sign-in service is temporarily unavailable. Please try again later.",
-      "network": "Unable to connect to the server. Check your network connection."
+      "network": "Unable to connect to the server. Check your network connection.",
+      "oauth_failed": "Sign-in with the provider failed. Please try again."
     },
-    "oauthError": "Could not start GitHub sign-in. Please try again later."
+    "oauthError": "Could not start sign-in. Please try again later."
   },
   "loginCallback": {
     "loading": "Completing sign-in...",
     "errors": {
-      "missing_state": "GitHub authorization information is missing. Please try again.",
-      "missing_code": "GitHub authorization information is missing. Please try again.",
+      "missing_state": "Authorization information is missing. Please try again.",
+      "missing_code": "Authorization information is missing. Please try again.",
       "invalid_state": "Sign-in session expired. Please try again.",
-      "oauth_exchange_failed": "GitHub authorization failed. Please retry or contact your administrator.",
+      "oauth_exchange_failed": "Authorization failed. Please retry or contact your administrator.",
       "github_user_fetch_failed": "Could not retrieve GitHub account information. Please try again later.",
-      "timeout": "GitHub sign-in timed out. Please try again."
+      "oidc_not_configured": "This sign-in provider is not set up on this instance. Contact your administrator.",
+      "oidc_discovery_failed": "Could not reach the sign-in provider. Please try again later.",
+      "oidc_id_token_invalid": "The sign-in provider returned an invalid identity. Please try again.",
+      "oidc_user_fetch_failed": "Could not retrieve your account information from the sign-in provider. Please try again later.",
+      "timeout": "Sign-in timed out. Please try again."
     }
   },
   "me": {
@@ -231,7 +238,7 @@
     "password": {
       "current": "Current password",
       "currentPlaceholder": "Enter current password",
-      "currentHelp": "Leave empty if you signed in via GitHub and never set a password",
+      "currentHelp": "Leave empty if you signed in with a provider and never set a password",
       "new": "New password",
       "newPlaceholder": "Enter new password",
       "confirm": "Confirm new password",
@@ -428,7 +435,7 @@
     "id": "ID",
     "username": "Username",
     "email": "Email",
-    "githubId": "GitHub",
+    "signIn": "Sign-in",
     "role": "Role",
     "roleAdmin": "Admin",
     "roleUser": "User",
@@ -558,8 +565,9 @@
         "historyViewAll": "View all",
         "fullName": "Full name",
         "emailUnbound": "Not linked",
-        "githubUnbound": "Not linked",
+        "providerUnbound": "Not linked",
         "githubLinked": "Linked as #{id}",
+        "oidcLinked": "Linked to {issuer}",
         "postKey": "Post Key",
         "copyPostKey": "Copy Post Key",
         "postKeyCopied": "Post Key copied",

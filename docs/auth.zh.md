@@ -2,7 +2,7 @@
 
 [English](auth.md) | 中文
 
-本文定义 markpost 端到端的认证：双 JWT、令牌版本失效、刷新令牌轮转与重用检测、GitHub OAuth 同页重定向流程、密码登录与账号锁定、会话管理、post key 轮转以及登出。前端令牌存储与自动刷新由 [frontend.zh.md](frontend.zh.md) 负责；API 错误体结构由 [errors.zh.md](errors.zh.md) 负责。
+本文定义 markpost 端到端的认证：双 JWT、令牌版本失效、刷新令牌轮转与重用检测、GitHub OAuth 与 OpenID Connect 同页重定向流程、密码登录与账号锁定、会话管理、post key 轮转以及登出。前端令牌存储与自动刷新由 [frontend.zh.md](frontend.zh.md) 负责；API 错误体结构由 [errors.zh.md](errors.zh.md) 负责。
 
 ## JWT（HS256 双令牌）
 
@@ -93,11 +93,11 @@
 | 后端（主防线）   | ristretto 缓存 | 生成时把 state 与 verifier 同存；`/oauth/login` 校验匹配并一次性消费 |
 | 前端（二次校验） | sessionStorage | 存储 `/oauth/url` 返回的 state；在回调时比对                         |
 
-state 条目只保存 verifier 与其创建时间；provider 不属于 state。oauth2 库既不校验 state 也不强制 PKCE——两者都是应用层职责。PKCE 叠加在 state 之上：verifier 永不离开服务端（与 state 同存，不进 URL），授权 URL 携带 S256 challenge，交换时发送 verifier 供 GitHub 校验 `SHA256(verifier) === challenge`。state 缺失、不匹配、过期或已被消费都返回 401 `invalid_state`。
+state 条目保存 verifier、创建时间以及签发它的 provider（OpenID Connect 还附带 nonce，见 [oidc.zh.md](oidc.zh.md)），因此一个 state 只能在签发它的 provider 那里完成。oauth2 库既不校验 state 也不强制 PKCE——两者都是应用层职责。PKCE 叠加在 state 之上：verifier 永不离开服务端（与 state 同存，不进 URL），授权 URL 携带 S256 challenge，交换时发送 verifier 供 GitHub 校验 `SHA256(verifier) === challenge`。state 缺失、不匹配、过期或已被消费都返回 401 `invalid_state`。
 
 ### redirect_uri 与回调路由
 
-GitHub OAuth App 把 `https://<your-domain>/auth/callback` 注册为 `redirect_uri`。前端路由 `/auth/callback` 位于 `(auth)` 路由组的公开路由守卫之后。路径中没有 provider 段：回调向唯一的 `/oauth/login` 端点提交 code 与 state，GitHub 是唯一的 provider。回调页行为由 [frontend.zh.md](frontend.zh.md) 负责。
+GitHub OAuth App 把 `https://<your-domain>/auth/callback` 注册为 `redirect_uri`。每个提供商都回到同一个前端路由 `/auth/callback`；该路由自己掌管跳转，并位于 `(auth)` 路由组之外，因此没有守卫会覆盖目标页面。发起登录时所选的 provider 决定回调把 code 与 state 提交到哪里：GitHub 提交到 `/oauth/login`，[OpenID Connect 提供商](oidc.zh.md)提交到 `/oauth/oidc/login`。回调页行为由 [frontend.zh.md](frontend.zh.md) 负责。
 
 ### 错误处理矩阵
 
@@ -171,11 +171,12 @@ GitHub OAuth App 把 `https://<your-domain>/auth/callback` 注册为 `redirect_u
 | `ErrPasswordTooShort`    | `password_too_short`       | 422  | 新密码少于 8 字符                                                 |
 | `ErrPasswordTooLong`     | `password_too_long`        | 422  | 新密码超过 72 字符或 72 字节                                      |
 
-错误码定义在 `backend/internal/service/auth/errors.go`。
+错误码定义在 `backend/internal/service/auth/errors.go`；OpenID Connect 的错误码列在 [oidc.zh.md](oidc.zh.md)。
 
 ## 参考
 
 - [api.zh.md](api.zh.md) —— 端点约定与认证路由类别
 - [errors.zh.md](errors.zh.md) —— 错误响应格式与错误码组织
 - [rate-limiting.zh.md](rate-limiting.zh.md) —— 登录与 API 限流器
+- [oidc.zh.md](oidc.zh.md) —— OpenID Connect 登录：提供商配置、令牌校验、账号映射
 - [frontend.zh.md](frontend.zh.md) —— 令牌存储、自动刷新、回调页

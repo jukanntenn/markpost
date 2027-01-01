@@ -26,28 +26,28 @@
 
 ## 路由与访问控制
 
-| 路径                       | 路由组            | 守卫           | 条件不满足时                                                | 页面                          |
-| -------------------------- | ----------------- | -------------- | ----------------------------------------------------------- | ----------------------------- |
-| `/`                        | —                 | —              | —                                                           | 着陆页                        |
-| `/login`                   | (auth)            | PublicRoute    | 已登录 → `/dashboard`（或安全的 `?next=` 目标）             | 登录页（密码 + GitHub）       |
-| `/auth/callback`           | (auth)            | PublicRoute    | 已登录 → `/dashboard`                                       | OAuth 回调                    |
-| `/dashboard`               | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 仪表盘                        |
-| `/posts`                   | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 帖子列表                      |
-| `/delivery`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 重定向到 `/delivery/channels` |
-| `/delivery/channels`       | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 渠道列表                      |
-| `/delivery/channel`        | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 渠道详情，渠道 id 取自 `?id=` |
-| `/delivery/history`        | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 投递历史                      |
-| `/post-key`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | post key                      |
-| `/settings`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 设置                          |
-| `/admin`                   | (dashboard)/admin | AdminRoute     | 未登录 → `/login?next=…`；已登录但非 admin → ForbiddenState | 重定向到 `/admin/dashboard`   |
-| `/admin/dashboard`         | (dashboard)/admin | AdminRoute     | 同上                                                        | 管理仪表盘                    |
-| `/admin/users`             | (dashboard)/admin | AdminRoute     | 同上                                                        | 用户管理                      |
-| `/admin/posts`             | (dashboard)/admin | AdminRoute     | 同上                                                        | 帖子管理                      |
-| `/admin/audit-logs`        | (dashboard)/admin | AdminRoute     | 同上                                                        | 审计日志                      |
-| `/admin/delivery/channels` | (dashboard)/admin | AdminRoute     | 同上                                                        | 渠道管理                      |
-| `/admin/delivery/history`  | (dashboard)/admin | AdminRoute     | 同上                                                        | 投递历史                      |
+| 路径                       | 路由组            | 守卫           | 条件不满足时                                                | 页面                                      |
+| -------------------------- | ----------------- | -------------- | ----------------------------------------------------------- | ----------------------------------------- |
+| `/`                        | —                 | —              | —                                                           | 着陆页                                    |
+| `/login`                   | (auth)            | PublicRoute    | 已登录 → `/dashboard`（或安全的 `?next=` 目标）             | 登录页（已配置的提供商，其次密码）        |
+| `/auth/callback`           | —                 | —              | —                                                           | OAuth / OpenID Connect 回调；自行掌管跳转 |
+| `/dashboard`               | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 仪表盘                                    |
+| `/posts`                   | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 帖子列表                                  |
+| `/delivery`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 重定向到 `/delivery/channels`             |
+| `/delivery/channels`       | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 渠道列表                                  |
+| `/delivery/channel`        | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 渠道详情，渠道 id 取自 `?id=`             |
+| `/delivery/history`        | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 投递历史                                  |
+| `/post-key`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | post key                                  |
+| `/settings`                | (dashboard)       | ProtectedRoute | 未登录 → `/login?next=…`                                    | 设置                                      |
+| `/admin`                   | (dashboard)/admin | AdminRoute     | 未登录 → `/login?next=…`；已登录但非 admin → ForbiddenState | 重定向到 `/admin/dashboard`               |
+| `/admin/dashboard`         | (dashboard)/admin | AdminRoute     | 同上                                                        | 管理仪表盘                                |
+| `/admin/users`             | (dashboard)/admin | AdminRoute     | 同上                                                        | 用户管理                                  |
+| `/admin/posts`             | (dashboard)/admin | AdminRoute     | 同上                                                        | 帖子管理                                  |
+| `/admin/audit-logs`        | (dashboard)/admin | AdminRoute     | 同上                                                        | 审计日志                                  |
+| `/admin/delivery/channels` | (dashboard)/admin | AdminRoute     | 同上                                                        | 渠道管理                                  |
+| `/admin/delivery/history`  | (dashboard)/admin | AdminRoute     | 同上                                                        | 投递历史                                  |
 
-OAuth 流程回到唯一的 `/auth/callback` 路由，没有提供商路径段（见 [auth.zh.md](auth.zh.md)）。健康检查由后端的 `/api/v1/health` 提供；静态导出不带 API Routes。
+每个提供商都回到唯一的 `/auth/callback` 路由，没有提供商路径段（见 [auth.zh.md](auth.zh.md)）。该路由有意位于 `(auth)` 之外：页面保存会话后自行跳转到目标 `?next=` 页面，而路由组的 `PublicRoute` 守卫会与这次跳转竞争，把用户送到 `/dashboard`。健康检查由后端的 `/api/v1/health` 提供；静态导出不带 API Routes。
 
 ### 守卫架构
 

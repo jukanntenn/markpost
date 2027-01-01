@@ -14,6 +14,7 @@
 | [testing.md](testing.zh.md)                       | 测试层级与测试写法、运行方式                          |
 | [api.md](api.zh.md)                               | REST API 设计规则与非显然的响应契约                   |
 | [auth.md](auth.zh.md)                             | JWT、refresh 轮换、OAuth、密码登录、会话、Post Key    |
+| [oidc.md](oidc.zh.md)                             | OpenID Connect 登录：提供商配置、令牌校验、账号映射   |
 | [caching.md](caching.zh.md)                       | 读路径缓存层、ETag、渲染缓存、HTTP 头、压缩           |
 | [cli.md](cli.zh.md)                               | 独立 `markpost` 客户端                                |
 | [cloudflare.md](cloudflare.zh.md)                 | 部署模式、CDN 缓存与清除契约、客户端 IP 传递          |

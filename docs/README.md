@@ -14,6 +14,7 @@ One row per document and the facts it owns; read the page owning the subject you
 | [testing.md](testing.md)                       | Test tiers and how to write and run tests                                         |
 | [api.md](api.md)                               | REST API design rules and non-obvious response contracts                          |
 | [auth.md](auth.md)                             | JWT, refresh rotation, OAuth, password login, sessions, Post Key                  |
+| [oidc.md](oidc.md)                             | OpenID Connect sign-in: provider setup, token checks, account mapping             |
 | [caching.md](caching.md)                       | Read-path cache layers, ETag, render cache, HTTP headers, compression             |
 | [cli.md](cli.md)                               | The standalone `markpost` client                                                  |
 | [cloudflare.md](cloudflare.md)                 | Deployment modes, CDN cache and purge contract, client IP relay                   |

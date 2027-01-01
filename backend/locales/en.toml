@@ -92,6 +92,18 @@ other = "OAuth authorization exchange failed"
 ["error.github_user_fetch_failed"]
 other = "Failed to fetch GitHub account information"
 
+["error.oidc_not_configured"]
+other = "OpenID Connect sign-in is not configured"
+
+["error.oidc_discovery_failed"]
+other = "The sign-in provider could not be reached"
+
+["error.oidc_id_token_invalid"]
+other = "The sign-in provider returned an invalid identity token"
+
+["error.oidc_user_fetch_failed"]
+other = "Failed to fetch the account information from the sign-in provider"
+
 ["error.password_too_short"]
 other = "Password must be at least {{.Min}} characters"
 

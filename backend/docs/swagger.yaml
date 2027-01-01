@@ -331,6 +331,10 @@ definitions:
         type: string
       name:
         type: string
+      oidc_issuer:
+        type: string
+      oidc_subject:
+        type: string
       post_key:
         type: string
       retention_days:
@@ -509,6 +513,18 @@ definitions:
       url:
         type: string
     type: object
+  v1.OIDCLoginRequest:
+    properties:
+      code:
+        type: string
+      iss:
+        type: string
+      state:
+        type: string
+    required:
+    - code
+    - state
+    type: object
   v1.PaginatedItemsResponse:
     properties:
       items: {}
@@ -586,6 +602,22 @@ definitions:
         type: integer
       total_pages:
         type: integer
+    type: object
+  v1.ProviderResponse:
+    properties:
+      configured:
+        type: boolean
+      id:
+        type: string
+      name:
+        type: string
+    type: object
+  v1.ProvidersResponse:
+    properties:
+      providers:
+        items:
+          $ref: '#/definitions/v1.ProviderResponse'
+        type: array
     type: object
   v1.RefreshTokenRequest:
     properties:
@@ -2219,6 +2251,75 @@ paths:
           schema:
             $ref: '#/definitions/apierr.ErrorResponse'
       summary: Login with GitHub OAuth code
+      tags:
+      - oauth
+  /api/v1/oauth/oidc/login:
+    post:
+      consumes:
+      - application/json
+      parameters:
+      - description: OpenID Connect code, state and the echoed issuer
+        in: body
+        name: body
+        required: true
+        schema:
+          $ref: '#/definitions/v1.OIDCLoginRequest'
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.AuthResponse'
+        "400":
+          description: Bad Request
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+        "401":
+          description: Unauthorized
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+      summary: Login with an OpenID Connect authorization code
+      tags:
+      - oauth
+  /api/v1/oauth/oidc/url:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.OAuthURLResponse'
+        "409":
+          description: Conflict
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+        "502":
+          description: Bad Gateway
+          schema:
+            $ref: '#/definitions/apierr.ErrorResponse'
+      summary: Get the OpenID Connect provider's authorization URL
+      tags:
+      - oauth
+  /api/v1/oauth/providers:
+    get:
+      produces:
+      - application/json
+      responses:
+        "200":
+          description: OK
+          schema:
+            $ref: '#/definitions/v1.ProvidersResponse'
+      summary: List sign-in providers and whether each is configured
       tags:
       - oauth
   /api/v1/oauth/url:

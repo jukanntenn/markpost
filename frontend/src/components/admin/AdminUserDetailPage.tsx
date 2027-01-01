@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { VipBadge } from '@/components/ui/vip-badge'
 import { GithubBadge } from '@/components/ui/github-badge'
+import { OidcBadge } from '@/components/ui/oidc-badge'
 import { UserAvatar } from '@/components/ui/user-avatar'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { ListState } from '@/components/ui/list-state'
@@ -29,6 +30,15 @@ import { auditActionText } from '@/lib/audit-action-text'
 
 // D3.2 用户详情页（/admin/users?id=，静态导出约束）：资料 + 治理操作
 // + 会话 + 操作历史。
+
+// The OpenID Connect issuer is a URL; its host is what an operator recognizes.
+const issuerHost = (issuer: string) => {
+  try {
+    return new URL(issuer).host || issuer
+  } catch {
+    return issuer
+  }
+}
 export function AdminUserDetailPage() {
   const t = useTranslations('admin')
   const tCommon = useTranslations('common')
@@ -170,6 +180,7 @@ export function AdminUserDetailPage() {
                 {user.username}
               </h1>
               {user.github_id && <GithubBadge />}
+              {user.oidc_subject && <OidcBadge />}
               <Badge variant={user.role === 'admin' ? 'default' : 'outline'}>
                 {user.role === 'admin' ? t('roleAdmin') : t('roleUser')}
               </Badge>
@@ -214,18 +225,27 @@ export function AdminUserDetailPage() {
                       </Badge>
                     )}
                   </ProfileRow>
-                  <ProfileRow label={t('githubId')}>
-                    <span className="inline-flex items-center justify-end gap-1.5">
-                      {user.github_id ? (
-                        <>
+                  <ProfileRow label={t('signIn')}>
+                    <span className="inline-flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
+                      {user.github_id && (
+                        <span className="inline-flex items-center gap-1.5">
                           <GithubBadge />
                           {tUsers('detail.githubLinked', {
                             id: user.github_id,
                           })}
-                        </>
-                      ) : (
-                        tUsers('detail.githubUnbound')
+                        </span>
                       )}
+                      {user.oidc_issuer && user.oidc_subject && (
+                        <span className="inline-flex items-center gap-1.5">
+                          <OidcBadge />
+                          {tUsers('detail.oidcLinked', {
+                            issuer: issuerHost(user.oidc_issuer),
+                          })}
+                        </span>
+                      )}
+                      {!user.github_id &&
+                        !user.oidc_subject &&
+                        tUsers('detail.providerUnbound')}
                     </span>
                   </ProfileRow>
                   <ProfileRow

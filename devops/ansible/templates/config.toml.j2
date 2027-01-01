@@ -73,6 +73,22 @@ client_id = ""
 client_secret = ""
 {% endif %}
 
+[oauth.oidc]
+{% if oidc_issuer_url is defined and oidc_issuer_url | length > 0 and public_url is defined %}
+issuer_url = "{{ oidc_issuer_url }}"
+client_id = "{{ oidc_client_id }}"
+client_secret = "{{ oidc_client_secret | default('') }}"
+redirect_url = "{{ public_url }}/auth/callback"
+provider_name = "{{ oidc_provider_name | default('') }}"
+link_by_email = {{ oidc_link_by_email | default(true) | lower }}
+{% else %}
+# OpenID Connect disabled (no oidc_issuer_url in vault or public_url not set).
+issuer_url = ""
+client_id = ""
+client_secret = ""
+redirect_url = ""
+{% endif %}
+
 [ratelimit]
 [ratelimit.read]
 per_second = 100

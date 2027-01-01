@@ -91,15 +91,17 @@
   "login": {
     "title": "登入 markpost",
     "subtitle": "輸入你的憑證繼續",
+    "subtitleSso": "選擇登入方式",
     "username": "使用者名稱",
     "usernamePlaceholder": "輸入使用者名稱",
     "password": "密碼",
     "passwordPlaceholder": "輸入密碼",
     "loginButton": "登入",
     "signingIn": "登入中...",
-    "or": "或",
-    "githubLogin": "使用 GitHub 繼續",
-    "processingGitHubLogin": "正在處理 GitHub 登入...",
+    "orUsePassword": "或使用密碼登入",
+    "continueWith": "使用 {provider} 繼續",
+    "openidConnect": "OpenID Connect",
+    "processingProviderLogin": "正在連線至 {provider}…",
     "sessionExpired": "登入已過期，請重新登入",
     "showPassword": "顯示密碼",
     "hidePassword": "隱藏密碼",
@@ -111,19 +113,24 @@
       "invalid_credentials": "使用者名稱或密碼不正確",
       "user_disabled": "帳號已停用，如需協助請聯絡管理員",
       "internal": "登入服務暫時不可用，請稍後重試",
-      "network": "無法連線到伺服器，請檢查網路連線"
+      "network": "無法連線到伺服器，請檢查網路連線",
+      "oauth_failed": "第三方登入失敗，請重試"
     },
-    "oauthError": "無法發起 GitHub 登入，請稍後重試"
+    "oauthError": "無法發起登入，請稍後重試"
   },
   "loginCallback": {
     "loading": "正在完成登入...",
     "errors": {
-      "missing_state": "GitHub 授權資訊缺失，請重新登入",
-      "missing_code": "GitHub 授權資訊缺失，請重新登入",
+      "missing_state": "授權資訊缺失，請重新登入",
+      "missing_code": "授權資訊缺失，請重新登入",
       "invalid_state": "登入工作階段已過期，請重新嘗試",
-      "oauth_exchange_failed": "GitHub 授權失敗，請重試或聯絡管理員",
+      "oauth_exchange_failed": "授權失敗，請重試或聯絡管理員",
       "github_user_fetch_failed": "無法取得 GitHub 帳號資訊，請稍後重試",
-      "timeout": "GitHub 登入逾時，請重試"
+      "oidc_not_configured": "本執行個體尚未設定此登入提供者，請聯絡管理員",
+      "oidc_discovery_failed": "無法連線至登入提供者，請稍後重試",
+      "oidc_id_token_invalid": "登入提供者回傳了無效的身分資訊，請重試",
+      "oidc_user_fetch_failed": "無法從登入提供者取得帳號資訊，請稍後重試",
+      "timeout": "登入逾時，請重試"
     }
   },
   "me": {
@@ -231,7 +238,7 @@
     "password": {
       "current": "目前密碼",
       "currentPlaceholder": "輸入目前密碼",
-      "currentHelp": "若透過 GitHub 登入且從未設定密碼，可留空",
+      "currentHelp": "若透過第三方登入且從未設定密碼，可留空",
       "new": "新密碼",
       "newPlaceholder": "輸入新密碼",
       "confirm": "確認新密碼",
@@ -428,7 +435,7 @@
     "id": "ID",
     "username": "使用者名稱",
     "email": "電子郵件",
-    "githubId": "GitHub",
+    "signIn": "登入方式",
     "role": "角色",
     "roleAdmin": "管理員",
     "roleUser": "一般使用者",
@@ -558,8 +565,9 @@
         "historyViewAll": "查看全部",
         "fullName": "全名",
         "emailUnbound": "未綁定",
-        "githubUnbound": "未綁定",
+        "providerUnbound": "未綁定",
         "githubLinked": "已綁定 #{id}",
+        "oidcLinked": "已綁定 {issuer}",
         "postKey": "Post Key",
         "copyPostKey": "複製 Post Key",
         "postKeyCopied": "Post Key 已複製",

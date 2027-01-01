@@ -117,10 +117,58 @@ export const handlers = [
     return new HttpResponse(null, { status: 204 })
   }),
 
+  // Default providers: both sign-in providers configured, so the login page
+  // renders both buttons. Tests override with a shorter list where needed.
+  http.get('/api/v1/oauth/providers', async () => {
+    return HttpResponse.json({
+      providers: [
+        { id: 'oidc', name: 'Pocket ID', configured: true },
+        { id: 'github', name: 'GitHub', configured: true },
+      ],
+    })
+  }),
+
   http.get('/api/v1/oauth/url', async () => {
     return HttpResponse.json({
       url: 'https://github.com/login/oauth/authorize?mock=true',
       state: 'mock-state',
+    })
+  }),
+
+  http.get('/api/v1/oauth/oidc/url', async () => {
+    return HttpResponse.json({
+      url: 'https://id.example.com/authorize?mock=true',
+      state: 'mock-state',
+    })
+  }),
+
+  http.post('/api/v1/oauth/login', async () => {
+    return HttpResponse.json({
+      token: 'test_access_token',
+      refresh_token: 'test_refresh_token',
+      expires_in: 86400,
+      user: {
+        id: 1,
+        username: 'testuser',
+        email: 'test@example.com',
+        is_active: true,
+        is_email_verified: false,
+      },
+    })
+  }),
+
+  http.post('/api/v1/oauth/oidc/login', async () => {
+    return HttpResponse.json({
+      token: 'test_access_token',
+      refresh_token: 'test_refresh_token',
+      expires_in: 86400,
+      user: {
+        id: 1,
+        username: 'testuser',
+        email: 'test@example.com',
+        is_active: true,
+        is_email_verified: false,
+      },
     })
   }),
 

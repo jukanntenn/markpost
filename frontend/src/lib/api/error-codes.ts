@@ -30,6 +30,11 @@ export const ApiErrorCodes = {
   InvalidState: 'invalid_state',
   OAuthExchangeFailed: 'oauth_exchange_failed',
   GitHubUserFetchFailed: 'github_user_fetch_failed',
+  // OpenID Connect provider
+  OIDCNotConfigured: 'oidc_not_configured',
+  OIDCDiscoveryFailed: 'oidc_discovery_failed',
+  OIDCIDTokenInvalid: 'oidc_id_token_invalid',
+  OIDCUserFetchFailed: 'oidc_user_fetch_failed',
   PasswordTooShort: 'password_too_short',
   PasswordTooLong: 'password_too_long',
   // C2.1: account-level login lockout

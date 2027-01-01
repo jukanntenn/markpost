@@ -6,13 +6,13 @@ markpost exposes a REST API under `/api/v1`, styled after the [GitHub REST API](
 
 ## URL design
 
-| Pattern              | Rule                | Examples                                                                               |
-| -------------------- | ------------------- | -------------------------------------------------------------------------------------- |
-| Collection           | plural nouns        | `/posts`, `/delivery/channels`, `/admin/users`                                         |
-| Singleton / service  | singular noun       | `/post-key`, `/health`, `/oauth`, `/auth`                                              |
-| Nesting              | expresses ownership | `/delivery/channels/:id`, `/admin/delivery/channels`                                   |
-| Admin namespace      | `/admin` prefix     | the delivery domain's admin endpoints nest under `/admin/delivery/*`                   |
-| Functional endpoints | verb namespaces     | `/auth/*` (login, refresh, logout, change-password, sessions), `/oauth/*` (url, login) |
+| Pattern              | Rule                | Examples                                                                                                                |
+| -------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Collection           | plural nouns        | `/posts`, `/delivery/channels`, `/admin/users`                                                                          |
+| Singleton / service  | singular noun       | `/post-key`, `/health`, `/oauth`, `/auth`                                                                               |
+| Nesting              | expresses ownership | `/delivery/channels/:id`, `/admin/delivery/channels`                                                                    |
+| Admin namespace      | `/admin` prefix     | the delivery domain's admin endpoints nest under `/admin/delivery/*`                                                    |
+| Functional endpoints | verb namespaces     | `/auth/*` (login, refresh, logout, change-password, sessions), `/oauth/*` (providers, url, login, oidc/url, oidc/login) |
 
 Every path segment is kebab-case (`/post-key`, `/change-password`). The REST API is versioned by path under `/api/v1`; a breaking revision would use `/api/v2`.
 

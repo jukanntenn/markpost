@@ -1,0 +1,317 @@
+[
+  {
+    "name": "alice enrolled a passkey",
+    "ok": true,
+    "detail": "http://pocket.localhost:1411/settings/account"
+  },
+  {
+    "name": "bob enrolled a passkey",
+    "ok": true,
+    "detail": "http://pocket.localhost:1411/settings/account"
+  },
+  {
+    "name": "carol enrolled a passkey",
+    "ok": true,
+    "detail": "http://pocket.localhost:1411/settings/account"
+  },
+  {
+    "name": "markpost image is healthy (migrate + serve)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "GET /oauth/providers announces Pocket ID and no GitHub",
+    "ok": true,
+    "detail": "{\"providers\":[{\"id\":\"oidc\",\"name\":\"Pocket ID\",\"configured\":true},{\"id\":\"github\",\"name\":\"GitHub\",\"configured\":false}]}"
+  },
+  {
+    "name": "pre-existing password account bob (bob@example.test)",
+    "ok": true,
+    "detail": "status 201 id=2"
+  },
+  {
+    "name": "pre-existing password account carol (carol@example.test)",
+    "ok": true,
+    "detail": "status 201 id=3"
+  },
+  {
+    "name": "login page offers \"Continue with Pocket ID\"",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "login page offers no GitHub button (not configured)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "password form is offered below the divider",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "callback carries code, state and the issuer (RFC 9207)",
+    "ok": true,
+    "detail": "http://pocket.localhost:1411"
+  },
+  {
+    "name": "Alice landed on the dashboard",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Pocket ID asked for the passkey and ran the ceremony",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Pocket ID asked for consent to share email + profile",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no Pocket ID session before the ceremony",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the authorization code was exchanged at the token endpoint",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "userinfo was called with the access token",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "users row: identity bound, profile claims stored, no password",
+    "ok": true,
+    "detail": "4|alice|alice@example.test|Alice Liddell|t|http://pocket.localhost:1411|9faa5ef4|t|user|t"
+  },
+  {
+    "name": "signed out to the login page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Pocket ID reused its session: no passkey, no interaction page",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "second sign-in issued a fresh session for the same user",
+    "ok": true,
+    "detail": "1 active refresh token"
+  },
+  {
+    "name": "still one markpost account for Alice",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Pocket ID asked for consent (Bob's device already holds his session, so no passkey)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "declining returns to /login with no error (access_denied is silent)",
+    "ok": true,
+    "detail": "https://localhost:2053/login"
+  },
+  {
+    "name": "no markpost session was created",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no authorization code was exchanged",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "unauthenticated /posts redirects to login with ?next=/posts",
+    "ok": true,
+    "detail": "https://localhost:2053/login?next=%2Fposts"
+  },
+  {
+    "name": "landed on the intended page after SSO",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Bob is on the dashboard",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "two accounts: the password one untouched, a new SSO one without the contested email",
+    "ok": true,
+    "detail": "2|bob|bob@example.test|t|f ; 5|bob-2||f|t"
+  },
+  {
+    "name": "Pocket ID: Carol email marked verified (admin API)",
+    "ok": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "Carol is on the dashboard",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "same account id, password kept, provider identity bound",
+    "ok": true,
+    "detail": "3|carol|carol@example.test|t|f → 3|carol|carol@example.test|t|t"
+  },
+  {
+    "name": "no second Carol account was created",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Carol password login still works after linking",
+    "ok": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "markpost boots while its provider is down",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the provider button is still offered (configuration, not reachability)",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "toast explains the sign-in could not start",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the button is usable again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "password login works while the provider is down",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Pocket ID restarted",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "without restarting markpost, the next sign-in reaches the provider again",
+    "ok": true,
+    "detail": "http://pocket.localhost:1411/interaction?interaction=041c9f2a-c121-4789-944d-cd5910943785"
+  },
+  {
+    "name": "front-end state check sends a forged callback back with invalid_state",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "login page explains the expired sign-in session",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "backend rejects a forged state with 401 invalid_state",
+    "ok": true,
+    "detail": "status 401 invalid_state"
+  },
+  {
+    "name": "backend rejects a callback whose issuer is not ours",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the provider issued a genuine code and state for this sign-in",
+    "ok": true,
+    "detail": "iss=http://pocket.localhost:1411 code=pocket_id_ac_e…"
+  },
+  {
+    "name": "the callback carried the genuine code and state under a foreign issuer",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "a callback with a foreign issuer is refused with invalid_state",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the code was never exchanged at the provider",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "no markpost session was created",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "replaying the same code with the right issuer is refused (state consumed once)",
+    "ok": true,
+    "detail": "status 401 invalid_state"
+  },
+  {
+    "name": "admin disabled Alice",
+    "ok": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "refused sign-in lands on the login page with user_disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "the page says the account is disabled",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "admin re-enabled Alice",
+    "ok": true,
+    "detail": "status 200"
+  },
+  {
+    "name": "after re-enabling, the same sign-in works again",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "admin user list shows alice, bob (password), bob-2 (provider) and carol",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "Alice's detail: sign-in row names the provider by its issuer host",
+    "ok": true,
+    "detail": "Sign-in\nLinked to pocket.localhost:1411"
+  },
+  {
+    "name": "password-only Bob's detail: not linked to any provider",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "zh-Hans: 使用 Pocket ID 继续",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "phone viewport: provider button fits the card",
+    "ok": true,
+    "detail": ""
+  },
+  {
+    "name": "dark mode renders",
+    "ok": true,
+    "detail": ""
+  }
+]

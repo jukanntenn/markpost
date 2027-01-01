@@ -2,7 +2,7 @@
 
 English | [中文](auth.zh.md)
 
-This page defines markpost's end-to-end authentication: dual JWTs, token-version invalidation, refresh-token rotation with reuse detection, the GitHub OAuth same-page redirect flow, password login and lockout, session management, post-key rotation, and logout. Frontend token storage and automatic refresh belong to [frontend.md](frontend.md); the API error body shape belongs to [errors.md](errors.md).
+This page defines markpost's end-to-end authentication: dual JWTs, token-version invalidation, refresh-token rotation with reuse detection, the GitHub OAuth and OpenID Connect same-page redirect flows, password login and lockout, session management, post-key rotation, and logout. Frontend token storage and automatic refresh belong to [frontend.md](frontend.md); the API error body shape belongs to [errors.md](errors.md).
 
 ## JWT (HS256 dual tokens)
 
@@ -93,11 +93,11 @@ When the runtime setting enables the GitHub-login VIP grant strategy, every GitH
 | Backend (primary defense) | ristretto cache | stores the state with the verifier at generation; `/oauth/login` validates the match and consumes it once |
 | Frontend (second check)   | sessionStorage  | stores the state returned by `/oauth/url`; compares it in the callback                                    |
 
-The state entry holds only the verifier and its creation time; the provider is not part of the state. The oauth2 library neither validates state nor enforces PKCE — both are application responsibilities. PKCE is layered on state: the verifier never leaves the server (it is stored beside the state, not in the URL), the authorization URL carries the S256 challenge, and the exchange sends the verifier so GitHub checks `SHA256(verifier) === challenge`. A missing, mismatched, expired, or already-consumed state returns 401 `invalid_state`.
+The state entry holds the verifier, its creation time, and the provider that issued it (plus a nonce for [OpenID Connect](oidc.md)), so a state can only be completed at the provider that issued it. The oauth2 library neither validates state nor enforces PKCE — both are application responsibilities. PKCE is layered on state: the verifier never leaves the server (it is stored beside the state, not in the URL), the authorization URL carries the S256 challenge, and the exchange sends the verifier so GitHub checks `SHA256(verifier) === challenge`. A missing, mismatched, expired, or already-consumed state returns 401 `invalid_state`.
 
 ### redirect_uri and callback route
 
-The GitHub OAuth App registers `https://<your-domain>/auth/callback` as its `redirect_uri`. The frontend route `/auth/callback` lives in the `(auth)` route group behind the public route guard. There is no provider segment in the path: the callback posts code and state to the single `/oauth/login` endpoint, and GitHub is the only provider. Callback page behavior is owned by [frontend.md](frontend.md).
+The GitHub OAuth App registers `https://<your-domain>/auth/callback` as its `redirect_uri`. Every provider returns to that one frontend route `/auth/callback`, which owns its navigation and sits outside the `(auth)` route group so no guard overrides the intended page. The provider the sign-in started with decides where the callback posts code and state: `/oauth/login` for GitHub, `/oauth/oidc/login` for the [OpenID Connect provider](oidc.md). Callback page behavior is owned by [frontend.md](frontend.md).
 
 ### Error handling matrix
 
@@ -171,11 +171,12 @@ Revoking refresh tokens at logout prevents a residual refresh token from regaini
 | `ErrPasswordTooShort`    | `password_too_short`       | 422  | new password below 8 characters                                                                              |
 | `ErrPasswordTooLong`     | `password_too_long`        | 422  | new password over 72 characters or 72 bytes                                                                  |
 
-The codes are defined in `backend/internal/service/auth/errors.go`.
+The codes are defined in `backend/internal/service/auth/errors.go`; the OpenID Connect codes are tabulated in [oidc.md](oidc.md).
 
 ## References
 
 - [api.md](api.md) — endpoint conventions and auth route classes
 - [errors.md](errors.md) — error response format and code organization
 - [rate-limiting.md](rate-limiting.md) — login and API rate limiters
+- [oidc.md](oidc.md) — OpenID Connect sign-in: provider setup, token verification, account mapping
 - [frontend.md](frontend.md) — token storage, automatic refresh, callback page

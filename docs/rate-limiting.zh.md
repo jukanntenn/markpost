@@ -11,7 +11,7 @@
 | **read**（L1）         | `GET /:id`（公开文章渲染）                                                                                                                          | 客户端 IP | 100/秒，突发 200                                                               |
 | **public_write**（L2） | `POST /:post_key`                                                                                                                                   | `user_id` | 10/分（0.1667/秒），突发 20；**外加**每日上限 1000/天（0.01157/秒，突发 1000） |
 | **authed_write**（L3） | JWT 组写路由（`POST /auth/logout`、`POST /auth/change-password`、`POST /post-key/rotate`、投递渠道写入、`DELETE /posts/:id`、会话吊销、管理员写入） | `user_id` | 30/分（0.5/秒），突发 60                                                       |
-| **login**              | `POST /auth/login`、`POST /oauth/login`                                                                                                             | 客户端 IP | 5/分（0.0833/秒），突发 5                                                      |
+| **login**              | `POST /auth/login`、`POST /oauth/login`、`POST /oauth/oidc/login`                                                                                   | 客户端 IP | 5/分（0.0833/秒），突发 5                                                      |
 
 - **L1** 宽松，因为 CDN 吸收绝大多数读取；它只治理对源站再验证的那一小部分，而 IP 是公开读路径上唯一可用的标识。
 - **L2** 以 `user_id` 为键，由在限流器之前运行的 `PostKey` 中间件解析；轮换 post key 无法逃避限额，且维度与 L3 一致。10/分与 1000/天上限是业务硬限制。

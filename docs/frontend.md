@@ -26,28 +26,28 @@ The console is a Next.js 16 App Router application on React 19, exported as a pu
 
 ## Routes and access control
 
-| Path                       | Route group       | Guard          | When the condition fails                                                    | Page                                 |
-| -------------------------- | ----------------- | -------------- | --------------------------------------------------------------------------- | ------------------------------------ |
-| `/`                        | —                 | —              | —                                                                           | landing page                         |
-| `/login`                   | (auth)            | PublicRoute    | authenticated → `/dashboard` (or the safe `?next=` target)                  | login (password + GitHub)            |
-| `/auth/callback`           | (auth)            | PublicRoute    | authenticated → `/dashboard`                                                | OAuth callback                       |
-| `/dashboard`               | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | dashboard                            |
-| `/posts`                   | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | post list                            |
-| `/delivery`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | redirects to `/delivery/channels`    |
-| `/delivery/channels`       | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | channel list                         |
-| `/delivery/channel`        | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | channel detail, channel id in `?id=` |
-| `/delivery/history`        | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | delivery history                     |
-| `/post-key`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | post key                             |
-| `/settings`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | settings                             |
-| `/admin`                   | (dashboard)/admin | AdminRoute     | unauthenticated → `/login?next=…`; authenticated non-admin → ForbiddenState | redirects to `/admin/dashboard`      |
-| `/admin/dashboard`         | (dashboard)/admin | AdminRoute     | same as above                                                               | admin dashboard                      |
-| `/admin/users`             | (dashboard)/admin | AdminRoute     | same as above                                                               | user management                      |
-| `/admin/posts`             | (dashboard)/admin | AdminRoute     | same as above                                                               | post management                      |
-| `/admin/audit-logs`        | (dashboard)/admin | AdminRoute     | same as above                                                               | audit logs                           |
-| `/admin/delivery/channels` | (dashboard)/admin | AdminRoute     | same as above                                                               | channel management                   |
-| `/admin/delivery/history`  | (dashboard)/admin | AdminRoute     | same as above                                                               | delivery history                     |
+| Path                       | Route group       | Guard          | When the condition fails                                                    | Page                                                 |
+| -------------------------- | ----------------- | -------------- | --------------------------------------------------------------------------- | ---------------------------------------------------- |
+| `/`                        | —                 | —              | —                                                                           | landing page                                         |
+| `/login`                   | (auth)            | PublicRoute    | authenticated → `/dashboard` (or the safe `?next=` target)                  | login (configured providers, then password)          |
+| `/auth/callback`           | —                 | —              | —                                                                           | OAuth / OpenID Connect callback; owns its navigation |
+| `/dashboard`               | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | dashboard                                            |
+| `/posts`                   | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | post list                                            |
+| `/delivery`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | redirects to `/delivery/channels`                    |
+| `/delivery/channels`       | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | channel list                                         |
+| `/delivery/channel`        | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | channel detail, channel id in `?id=`                 |
+| `/delivery/history`        | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | delivery history                                     |
+| `/post-key`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | post key                                             |
+| `/settings`                | (dashboard)       | ProtectedRoute | unauthenticated → `/login?next=…`                                           | settings                                             |
+| `/admin`                   | (dashboard)/admin | AdminRoute     | unauthenticated → `/login?next=…`; authenticated non-admin → ForbiddenState | redirects to `/admin/dashboard`                      |
+| `/admin/dashboard`         | (dashboard)/admin | AdminRoute     | same as above                                                               | admin dashboard                                      |
+| `/admin/users`             | (dashboard)/admin | AdminRoute     | same as above                                                               | user management                                      |
+| `/admin/posts`             | (dashboard)/admin | AdminRoute     | same as above                                                               | post management                                      |
+| `/admin/audit-logs`        | (dashboard)/admin | AdminRoute     | same as above                                                               | audit logs                                           |
+| `/admin/delivery/channels` | (dashboard)/admin | AdminRoute     | same as above                                                               | channel management                                   |
+| `/admin/delivery/history`  | (dashboard)/admin | AdminRoute     | same as above                                                               | delivery history                                     |
 
-The OAuth flow returns to the single `/auth/callback` route — there is no provider path segment ([auth.md](auth.md)). Health checks come from the backend `/api/v1/health`; a static export ships no API Routes.
+Every provider returns to the single `/auth/callback` route — there is no provider path segment ([auth.md](auth.md)). The route sits outside `(auth)` on purpose: its page stores the session and then navigates itself to the intended `?next=` page, and the group's `PublicRoute` guard would race that navigation and send the user to `/dashboard` instead. Health checks come from the backend `/api/v1/health`; a static export ships no API Routes.
 
 ### Guard architecture
 
